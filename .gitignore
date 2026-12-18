@@ -1,3 +1,6 @@
 node_modules/*
+.agents/*
+.github/*
+build/*
 *.mp4
-package-lock.json
+AGENTS.md

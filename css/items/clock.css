@@ -1,0 +1,65 @@
+.bida-clock-svg {
+    display: block;
+}
+
+.bida-clock-second-hand {
+    stroke-width: 2px;
+    stroke: var(--u-color-2);
+}
+
+.bida-clock-minute-hand {
+    stroke-width: 4px;
+    stroke: var(--u-color-1);
+    stroke-linecap: round;
+}
+
+.bida-clock-hour-hand {
+    stroke-width: 6px;
+    stroke: var(--u-color-1);
+    stroke-linecap: round;
+}
+
+/* minute/second ticks are hidden by default (tick color is transparent) */
+.bida-clock-second-tick {
+    stroke-width: 1px;
+    stroke: transparent;
+}
+
+.bida-clock-circle {
+    stroke-width: 4px;
+    stroke: var(--ut-component-border-color);
+    fill: var(--ut-component-background-color);
+    fill-opacity: 1;
+}
+
+/* radial rim shading overlay (3d raised look), part of the shadow/3d config */
+.bida-clock-face-gloss {
+    pointer-events: none;
+}
+
+.bida-clock-hour-tick {
+    stroke-width: 2px;
+    stroke: var(--ut-component-border-color);
+    stroke-linecap: round;
+}
+
+.bida-clock-hour-label,
+.bida-clock-label,
+.bida-clock-label2 {
+    font-size: inherit;
+    fill: var(--ut-body-text-color);
+    font-weight: 600;
+    font-family: var(--a-base-font-family);
+}
+
+.bida-clock-second-label {
+    font-size: inherit;
+    fill: var(--ut-body-text-color);
+    font-family: var(--a-base-font-family);
+}
+
+.bida-clock-hands-cover {
+    stroke-width: 2;
+    fill: var(--u-color-1);
+    stroke: transparent;
+}

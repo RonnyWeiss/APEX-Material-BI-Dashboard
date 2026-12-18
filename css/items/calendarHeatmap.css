@@ -1,0 +1,12 @@
+.bida-calendar-heatmap-text {
+    fill: var(--ut-component-text-default-color);
+    font-family: var(--a-base-font-family);
+}
+
+/* the svg must NOT stay an inline element: an inline svg sits on the text
+   baseline and the line box adds the font's descent (~3px) on top of the
+   attr-height box — the col would then exceed its min-height and the
+   row-span quantization would push the items below down */
+.bida-calendar-heatmap-calendar {
+    display: block;
+}

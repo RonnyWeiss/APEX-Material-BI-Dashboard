@@ -1,0 +1,332 @@
+:root {
+    --bida-container-item-margin: 15px;
+    --bida-container-item-margin-half: 7.5px;
+    /* grid row unit — the height quantum every item is rounded up to (read by
+       js/script.js updateGridRowSpans): smaller = finer packing, more row tracks */
+    --bida-grid-row-unit: 8px;
+}
+
+/* the dashboard container — CSS grid replaced the masonry-layout dependency
+   (26.12.15): the browser places the columns natively (items stay in normal
+   flow — no absolute positioning, native reflow when the payload grows, no
+   item-list caching to reload), and JS only quantizes each item's height into
+   whole row tracks (grid-row-end: span N, set by updateGridRowSpans) so the
+   vertical rhythm matches the old masonry margin. grid-auto-flow: dense
+   backfills the holes wide items leave — the masonry packing look. */
+.bida-container {
+    position: relative; /* anchors the absolutely positioned .bida-c-footer */
+    width: 100%;
+    margin-bottom: 5px;
+    box-sizing: border-box;
+    padding-inline: var(--bida-container-item-margin-half);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--bida-container-item-margin);
+    grid-auto-rows: var(--bida-grid-row-unit);
+    grid-auto-flow: dense;
+}
+
+/* drag in progress (class toggled by the native drag engine, js/drag.js):
+   the grid flow stays DENSE during the drag — no flow switch at all. The
+   former dense->row switch (SortableJS era) made holes appear while dragging
+   (row flow does not backfill) and then closed them with a jump on drop (dense
+   restored) — exactly the "gaps the browser closes" flicker. Dense throughout
+   keeps the packing identical between drag and drop: what the user sees while
+   dragging IS the drop result. The oscillation protection comes from the
+   engine's commit hysteresis (commitDistance debounce + penetration), which
+   gates commits by REAL pointer movement — independent of the grid flow. */
+.bida-container--dragging {
+    /* class kept for the pointer-inert rule below (and future drag styling);
+       NO grid-auto-flow override here on purpose */
+}
+
+/* the item children (web components + their content) go pointer-inert while a
+   drag is in flight — no hover/tooltip/click reactions under the pointer; the
+   dragged item itself stays event-receiving (it is the pointer-capture target) */
+.bida-container--dragging .bida-container-item>* {
+    pointer-events: none;
+}
+
+.bida-container-nodat {
+    min-height: 150px;
+}
+
+.bida-container-item {
+    /* positioning context for the item's absolutely positioned children — the
+       marked-triangle ::before (.bida-container-item-marked) anchors to top/left
+       0 of THIS box; without position:relative on the col the triangle would fall
+       through to .bida-container (the region) and pile up at the region corner.
+       relative on a grid item is layout-neutral (no abspos trap) */
+    position: relative;
+    background-color: var(--bida-region-background-color);
+    border-color: var(--bida-region-border-color);
+    border-radius: var(--bida-region-border-radius);
+    border-width: var(--bida-region-border-width);
+    box-shadow: var(--bida-region-box-shadow);
+    color: var(--bida-region-text-color);
+    border-style: solid;
+    /* the item box hugs its content — masonry parity: the old masonry items
+       were absolute and exactly content-sized; the vertical gap lives in the
+       row span (updateGridRowSpans), not in margins */
+    align-self: start;
+    /* drag support for touch + touchpad: browsers treat touchpad input as
+       touch on many setups — without this the scroll takeover fires
+       pointercancel mid-drag and the engine reverts the order (the ghost
+       snapping back to its start position). touch-action:none makes the
+       gesture reach the pointer-event pipeline instead. Trade-off: the page
+       cannot be scrolled by swiping OVER an item — scroll via the gaps,
+       the navbar or the scrollbar */
+    touch-action: none;
+}
+
+/* region-level status messages (no-data / error) are appended straight into
+   the container — as grid items they would occupy a single column, so they
+   span the full grid */
+.bida-container>.dom-info-message {
+    grid-column: 1 / -1;
+}
+
+/* the item element box — the base class (js/base.js) adds this class to every
+   item element: display:block makes it a block-level box inside the grid
+   container, position:relative anchors the absolutely positioned options links
+   deterministically to the item (the element owns frame + content now) */
+.bida-item-element {
+    display: block;
+    position: relative;
+}
+
+/* the content container — display:flow-root gives it a block formatting
+   context so child margins (the .dom-info-message margin of the error/no-data
+   state path) cannot collapse through the pinned container and inflate the
+   element box; the state message box then matches the item box exactly */
+.bida-item-element-content {
+    display: flow-root;
+}
+
+.bida-item-div-overflow::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    bottom: 0;
+    left: 0;
+    pointer-events: none;
+    background: -moz-linear-gradient(top, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.1) 70%, rgba(255, 255, 255, 0.2) 100%);
+    background: -webkit-linear-gradient(top, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.1) 70%, rgba(255, 255, 255, 0.2) 100%);
+    background: linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.1) 70%, rgba(255, 255, 255, 0.2) 100%);
+    width: 100%;
+    height: 36px;
+    opacity: 1;
+}
+
+.bida-item-div-overflow-hidden::after {
+    opacity: 0;
+}
+
+/* keyboard focus indicator — the overflow container is focusable (tabindex=0) only
+   when it scrolls, so this ring is the visual cue that arrow keys will scroll it */
+.bida-item-div-overflow:focus {
+    outline: 2px solid var(--ut-palette-primary, var(--bida-region-border-color));
+    outline-offset: 2px;
+}
+
+.bida-container-item-marked::before {
+    position: absolute;
+    content: "";
+    top: 0px;
+    left: 0px;
+    width: 0;
+    height: 0;
+    border-style: solid;
+    border-width: 12px 12px 0 0;
+    border-color: #FF0000 transparent transparent transparent;
+    /* round the marker's outer (top-left) corner with the SAME radius the item
+       column uses, so the flag blends into the rounded corner instead of poking
+       out as a sharp spike (matches --ut-component-border-radius, same source
+       as .bida-container-item / .bida-item-card corner rounding) */
+    border-top-left-radius: var(--ut-component-border-radius);
+}
+
+/* width classes — the engine's item API (colSpan config -> width1..12); the
+   semantics changed 26.12.15 from width percentages to grid column spans.
+   Base range (600–799px): 2 columns — width1..6 = one column, width7..12
+   = full width; the mobile layer below collapses everything to 1 column */
+.bida-container-item--width1,
+.bida-container-item--width2,
+.bida-container-item--width3,
+.bida-container-item--width4,
+.bida-container-item--width5,
+.bida-container-item--width6 {
+    grid-column: span 1;
+}
+
+.bida-container-item--width7,
+.bida-container-item--width8,
+.bida-container-item--width9,
+.bida-container-item--width10,
+.bida-container-item--width11,
+.bida-container-item--width12 {
+    grid-column: span 2;
+}
+
+/* mobile layer (<600px — phone portrait): ONE column, every item full width.
+   Added 26.12.15 — the base 2-column layout was too cramped on phones. All
+   width classes collapse to span 1 on purpose: a grid-column span larger than
+   the column count would create implicit column tracks (CSS Grid §8.3) and
+   break the single-column layout. Threshold adjustable via the 599px below. */
+@media only screen and (max-width: 599px) {
+
+    .bida-container {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .bida-container-item--width1,
+    .bida-container-item--width2,
+    .bida-container-item--width3,
+    .bida-container-item--width4,
+    .bida-container-item--width5,
+    .bida-container-item--width6,
+    .bida-container-item--width7,
+    .bida-container-item--width8,
+    .bida-container-item--width9,
+    .bida-container-item--width10,
+    .bida-container-item--width11,
+    .bida-container-item--width12 {
+        grid-column: span 1;
+    }
+}
+
+@media only screen and (min-width: 800px) {
+
+    .bida-container {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .bida-container-item--width1,
+    .bida-container-item--width2,
+    .bida-container-item--width3 {
+        grid-column: span 1;
+    }
+
+    .bida-container-item--width4,
+    .bida-container-item--width5,
+    .bida-container-item--width6 {
+        grid-column: span 2;
+    }
+
+    .bida-container-item--width7,
+    .bida-container-item--width8,
+    .bida-container-item--width9 {
+        grid-column: span 3;
+    }
+
+    .bida-container-item--width10,
+    .bida-container-item--width11,
+    .bida-container-item--width12 {
+        grid-column: span 4;
+    }
+}
+
+@media only screen and (min-width: 1280px) {
+
+    .bida-container {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .bida-container-item--width1,
+    .bida-container-item--width2 {
+        grid-column: span 1;
+    }
+
+    .bida-container-item--width3,
+    .bida-container-item--width4 {
+        grid-column: span 2;
+    }
+
+    .bida-container-item--width5,
+    .bida-container-item--width6 {
+        grid-column: span 3;
+    }
+
+    .bida-container-item--width7,
+    .bida-container-item--width8 {
+        grid-column: span 4;
+    }
+
+    .bida-container-item--width9,
+    .bida-container-item--width10 {
+        grid-column: span 5;
+    }
+
+    .bida-container-item--width11,
+    .bida-container-item--width12 {
+        grid-column: span 6;
+    }
+}
+
+@media only screen and (min-width: 1600px) {
+
+    .bida-container {
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+    }
+
+    .bida-container-item--width1 {
+        grid-column: span 1;
+    }
+
+    .bida-container-item--width2 {
+        grid-column: span 2;
+    }
+
+    .bida-container-item--width3 {
+        grid-column: span 3;
+    }
+
+    .bida-container-item--width4 {
+        grid-column: span 4;
+    }
+
+    .bida-container-item--width5 {
+        grid-column: span 5;
+    }
+
+    .bida-container-item--width6 {
+        grid-column: span 6;
+    }
+
+    .bida-container-item--width7 {
+        grid-column: span 7;
+    }
+
+    .bida-container-item--width8 {
+        grid-column: span 8;
+    }
+
+    .bida-container-item--width9 {
+        grid-column: span 9;
+    }
+
+    .bida-container-item--width10 {
+        grid-column: span 10;
+    }
+
+    .bida-container-item--width11 {
+        grid-column: span 11;
+    }
+
+    .bida-container-item--width12 {
+        grid-column: span 12;
+    }
+}
+
+/* the REAL dragged item while sorting — grayed out + semi-transparent so the
+   drag reads as "the item in flight" while staying the ONLY rendered copy (the
+   native drag engine's ghost class, js/drag.js — no clone, no ghost element,
+   so the item is never rendered twice). position:relative + z-index lift it
+   above its neighbours while the transform moves it visually over the grid
+   (relative on a grid item is layout-neutral — NOT the abspos trap) */
+.bida-container-item--dragging {
+    opacity: 0.5;
+    filter: grayscale(100%);
+    position: relative;
+    z-index: 5;
+}

@@ -1,0 +1,76 @@
+.bida-item-html-slide-lc,
+.bida-item-html-slide-rc {
+    background: rgba(0, 0, 0, 0.2);
+    text-align: center;
+    position: absolute;
+    bottom: calc(50% - 40px);
+    cursor: pointer;
+    z-index: 1;
+}
+
+.bida-item-html-slide-lc:hover,
+.bida-item-html-slide-rc:hover {
+    background: rgba(120, 120, 120, 0.6);
+}
+
+.bida-item-html-slide-lc-s,
+.bida-item-html-slide-rc-s {
+    border-radius: 10%;
+    padding-top: 20px;
+    padding-bottom: 20px;
+    padding-left: 2px;
+    padding-right: 2px;
+    color: white;
+}
+
+.bida-item-html-slide-lc-s.fa,
+.bida-item-html-slide-rc-s.fa {
+    font-size: 24px;
+}
+
+.bida-item-html-slide-lc {
+    left: 5px;
+}
+
+.bida-item-html-slide-rc {
+    right: 5px;
+}
+
+/* slideshow slide transition — the content slides in from the edge the viewer is
+   moving towards (next: from the right, previous: from the left). overflow:hidden
+   on the html div clips the off-screen part so no horizontal scrollbar appears. */
+.bida-item-html-slide-next {
+    overflow: hidden;
+    animation: bida-html-slide-next 0.5s ease;
+}
+
+.bida-item-html-slide-prev {
+    overflow: hidden;
+    animation: bida-html-slide-prev 0.5s ease;
+}
+
+@keyframes bida-html-slide-next {
+    from {
+        transform: translateX(100%);
+    }
+    to {
+        transform: translateX(0);
+    }
+}
+
+@keyframes bida-html-slide-prev {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(0);
+    }
+}
+
+/* respect reduced-motion preferences — no slide animation, content just appears */
+@media (prefers-reduced-motion: reduce) {
+    .bida-item-html-slide-next,
+    .bida-item-html-slide-prev {
+        animation: none;
+    }
+}

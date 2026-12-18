@@ -1,22 +1,56 @@
+:root {
+    /* Region level variables (default to component values) */
+    --bida-region-background-color: var(--ut-component-background-color);
+    --bida-region-border-color: var(--ut-component-border-color, var(--ut-component-border-color, #eee));
+    --bida-region-border-radius: var(--ut-component-border-radius, var(--ut-component-border-radius, 5px));
+    --bida-region-border-width: var(--ut-component-border-width, var(--ut-component-border-width, 2px));
+    --bida-region-box-shadow: var(--ut-component-box-shadow, var(--ut-component-box-shadow, none));
+    --bida-region-text-color: var(--ut-component-text-default-color, var(--ut-component-text-default-color, #000000));
+
+    /* Item level variables */
+    --bida-item-background-color: var(--ut-component-background-color, transparent);
+}
+
+/* Coalesce defaults for the UT theme typography variables: older APEX
+   releases don't define them at all, and the bare var() uses above/below
+   would then be invalid at computed-value time. :where(:root) carries
+   specificity zero, so a real theme definition (newer APEX, on :root/html)
+   always wins by cascade regardless of load order — on older APEX these
+   defaults apply. Override per page/theme by defining them anywhere with
+   equal-or-higher specificity. */
+:where(:root) {
+    --ut-text-subheading-xs-font-size: 1rem;
+    --ut-text-subheading-xs-font-weight: 700;
+    --ut-text-subheading-xs-line-height: 1.25rem;
+    --ut-text-body-xs-font-size: .75rem;
+    --ut-text-body-xs-line-height: 1rem;
+    --ut-text-body-sm-font-size: .875rem;
+    --ut-text-body-sm-line-height: 1rem;
+    --ut-base-font-size: 1rem;
+    --ut-base-line-height: 1.25rem;
+    --ut-text-body-lg-font-size: 1.125rem;
+    --ut-text-body-lg-line-height: 1.5rem;
+}
+
 .bida-item-title {
-    padding-left: 8px;
+    padding: 8px;
     width: 100%;
-    border-bottom: 1px solid rgb(235, 235, 235);
     padding-right: 30px;
-    height: 34px;
     background-size: cover;
     background-position: center;
 }
 
 .bida-item-title-text {
-    line-height: 34px;
-    font-size: 17px;
+    font-size: var(--ut-text-subheading-xs-font-size);
+    font-weight: var(--ut-text-subheading-xs-font-weight);
+    line-height: var(--ut-text-subheading-xs-line-height);
 }
 
 .bida-item-title-icon {
     font-size: inherit !important;
     line-height: inherit;
     margin-right: 3px;
+    margin-top: 2px;
 }
 
 .bida-item-subtext-text {
@@ -34,6 +68,9 @@
     display: block;
     padding: 8px;
     overflow: auto;
+    position: relative;
+    font-size: var(--ut-text-body-xs-font-size);
+    line-height: var(--ut-text-body-xs-line-height);
 }
 
 .bida-item-options-link,
@@ -41,9 +78,8 @@
     position: absolute;
     right: 4px;
     z-index: 100;
-    border-radius: 50%;
+    border-radius: var(--a-button-border-radius);
     padding: 3px;
-    opacity: 0.6;
 }
 
 .bida-item-options-link {
@@ -55,19 +91,20 @@
 }
 
 .bida-item-options-link-icon {
-    font-size: 15px;
-    text-align: center;
-    line-height: 17px;
-}
-
-.bida-item-options-link-icon {
-    color: black;
-    border-radius: 50%;
+    border-radius: var(--a-button-border-radius);
     background-position: center;
     background-size: cover;
     width: 18px;
     height: 18px;
     display: block;
+    font-size: 15px;
+    text-align: center;
+    line-height: 17px;
+}
+
+/* workaround to center APEX icons */
+.bida-item-options-link-icon.fa {
+    margin-top: 1px;
 }
 
 .truncate-text {
@@ -82,4 +119,11 @@
     color: inherit;
     display: block;
     overflow: auto;
+}
+
+/* hover highlight shared by the card/list/table items */
+.bida-item-card:hover,
+.bida-item-list .list-item-content:hover,
+.bida-item-table-row:hover {
+    background-image: linear-gradient(rgb(from var(--ut-palette-primary) r g b / 0.2), rgb(from var(--ut-palette-primary) r g b / 0.2));
 }

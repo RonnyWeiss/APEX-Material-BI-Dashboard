@@ -1,316 +1,13 @@
+// the factory is consumed externally: the install SQL / harness inline code
+// calls it as a page global — never referenced inside the file
 // eslint-disable-next-line no-unused-vars
-const apexBIDashBoard = function (apex, $, DOMPurify, Masonry, pell) {
+const apexBIDashBoard = (apex, $, DOMPurify) => {
     "use strict";
-    const util = {
-        featureDetails: {
-            name: "Material-BI-Dashboard",
-            scriptVersion: "25.03.19b",
-            utilVersion: "25.03.17",
-            url: "https://github.com/RonnyWeiss",
-            url2: "https://linktr.ee/ronny.weiss",
-            license: "MIT License"
-        },
-        isDefinedAndNotNull: function (pInput) {
-            if (typeof pInput !== "undefined" && pInput !== null && pInput !== "") {
-                return true;
-            } else {
-                return false;
-            }
-        },
-        debounce: function (pFunction, pTimeout = 50) {
-            let timer;
-            return (...args) => {
-                clearTimeout(timer);
-                timer = setTimeout(function () {
-                    pFunction.apply(this, args);
-                }, pTimeout);
-            };
-        },
-        groupObjectArray: function (objectArr, jSONKey) {
-            if (objectArr && Array.isArray(objectArr)) {
-                return objectArr.reduce(function (retVal, x) {
-                    let key = x[jSONKey];
-                    if (key) {
-                        /* workaround for object sort of numbers */
-                        key = "\u200b" + key;
-                        (retVal[key] = retVal[key] || []).push(x);
-                    }
-                    return retVal;
-                }, {});
-            } else {
-                return [];
-            }
-        },
-        link: function (pLink, pTarget = "_parent") {
-            if (["_parent", "_self"].includes(pTarget)) {
-                apex.navigation.redirect(pLink);
-            } else {
-                if (typeof pLink !== "undefined" && pLink !== null && pLink !== "") {
-                    window.open(pLink, pTarget);
-                }
-            }
-        },
-        tooltip: {
-            show: function (htmlContent, backgroundColor, maxWidth) {
-                try {
-                    if ($("#dynToolTip").length === 0) {
-                        const tooltip = $("<div></div>")
-                            .attr("id", "dynToolTip")
-                            .css("color", "#111")
-                            .css("max-width", "400px")
-                            .css("position", "absolute")
-                            .css("top", "0px")
-                            .css("left", "0px")
-                            .css("z-index", "2000")
-                            .css("background-color", "rgba(240, 240, 240, 1)")
-                            .css("padding", "10px")
-                            .css("display", "block")
-                            .css("top", "0")
-                            .css("overflow-wrap", "break-word")
-                            .css("word-wrap", "break-word")
-                            .css("-ms-hyphens", "auto")
-                            .css("-moz-hyphens", "auto")
-                            .css("-webkit-hyphens", "auto")
-                            .css("hyphens", "auto");
-                        if (backgroundColor) {
-                            tooltip.css("background-color", backgroundColor);
-                        }
-                        if (maxWidth) {
-                            tooltip.css("max-width", maxWidth);
-                        }
-                        $("body").append(tooltip);
-                    } else {
-                        $("#dynToolTip").css("visibility", "visible");
-                    }
-
-                    $("#dynToolTip").html(htmlContent);
-                    $("#dynToolTip")
-                        .find("*")
-                        .css("max-width", "100%")
-                        .css("overflow-wrap", "break-word")
-                        .css("word-wrap", "break-word")
-                        .css("-ms-hyphens", "auto")
-                        .css("-moz-hyphens", "auto")
-                        .css("-webkit-hyphens", "auto")
-                        .css("hyphens", "auto")
-                        .css("white-space", "normal");
-                    $("#dynToolTip").find("img").css("object-fit", "contain").css("object-position", "50% 0%");
-                } catch (e) {
-                    apex.debug.error({
-                        module: "utils.js",
-                        msg: "Error while try to show tooltip",
-                        err: e
-                    });
-                }
-            },
-            setPosition: function (event) {
-                $("#dynToolTip").position({
-                    my: "left+6 top+6",
-                    of: event,
-                    collision: "flipfit"
-                });
-            },
-            hide: function () {
-                $("#dynToolTip").css("visibility", "hidden");
-            },
-            remove: function () {
-                $("#dynToolTip").remove();
-            }
-        },
-        escapeHTML: function (str) {
-            if (str === null) {
-                return null;
-            }
-            if (typeof str === "undefined") {
-                return;
-            }
-            if (typeof str === "object") {
-                try {
-                    str = JSON.stringify(str);
-                } catch (e) {
-                    /*do nothing */
-                }
-            }
-            return apex.util.escapeHTML(String(str));
-        },
-        loader: {
-            start: function (id, setMinHeight) {
-                if (setMinHeight) {
-                    $(id).css("min-height", "100px");
-                }
-                apex.util.showSpinner($(id));
-            },
-            stop: function (id, removeMinHeight) {
-                if (removeMinHeight) {
-                    $(id).css("min-height", "");
-                }
-                $(id + " > .u-Processing").remove();
-                $(id + " > .ct-loader").remove();
-            }
-        },
-        splitString2Array: function (pString) {
-            if (typeof pString !== "undefined" && pString !== null && pString !== "" && pString.length > 0) {
-                if (apex && apex.server && apex.server.chunk) {
-                    return apex.server.chunk(pString);
-                } else {
-                    /* apex.server.chunk only avail on APEX 18.2+ */
-                    const splitSize = 8000;
-                    let tmpSplit;
-                    let retArr = [];
-                    if (pString.length > splitSize) {
-                        for (retArr = [], tmpSplit = 0; tmpSplit < pString.length;) {
-                            retArr.push(pString.substr(tmpSplit, splitSize));
-                            tmpSplit += splitSize;
-                        }
-                        return retArr;
-                    }
-                    retArr.push(pString);
-                    return retArr;
-                }
-            } else {
-                return [];
-            }
-        },
-        jsonSaveExtend: function (srcConfig, targetConfig) {
-            let finalConfig = {};
-            let tmpJSON = {};
-            /* try to parse config json when string or just set */
-            if (typeof targetConfig === "string") {
-                try {
-                    tmpJSON = JSON.parse(targetConfig);
-                } catch (e) {
-                    apex.debug.error({
-                        module: "util.js",
-                        msg: "Error while try to parse targetConfig. Please check your Config JSON. Standard Config will be used.",
-                        err: e,
-                        targetConfig: targetConfig
-                    });
-                }
-            } else {
-                tmpJSON = $.extend(true, {}, targetConfig);
-            }
-            /* try to merge with standard if any attribute is missing */
-            try {
-                finalConfig = $.extend(true, {}, srcConfig, tmpJSON);
-            } catch (e) {
-                finalConfig = $.extend(true, {}, srcConfig);
-                apex.debug.error({
-                    module: "util.js",
-                    msg: "Error while try to merge 2 JSONs into standard JSON if any attribute is missing. Please check your Config JSON. Standard Config will be used.",
-                    err: e,
-                    finalConfig: finalConfig
-                });
-            }
-            return finalConfig;
-        },
-        printDOMMessage: {
-            show: function (id, text, icon, color) {
-                const div = $("<div>");
-                if ($(id).height() >= 150) {
-                    const subDiv = $("<div></div>");
-
-                    const iconSpan = $("<span></span>")
-                        .addClass("fa")
-                        .addClass(icon || "fa-info-circle-o")
-                        .addClass("fa-2x")
-                        .css("height", "32px")
-                        .css("width", "32px")
-                        .css("margin-bottom", "16px")
-                        .css("color", color || "#D0D0D0");
-
-                    subDiv.append(iconSpan);
-
-                    const textSpan = $("<span></span>")
-                        .text(text)
-                        .css("display", "block")
-                        .css("color", "#707070")
-                        .css("text-overflow", "ellipsis")
-                        .css("overflow", "hidden")
-                        .css("white-space", "nowrap")
-                        .css("font-size", "12px");
-
-                    div.css("margin", "12px").css("text-align", "center").css("padding", "10px 0").addClass("dominfomessagediv").append(subDiv).append(textSpan);
-                } else {
-                    const iconSpan = $("<span></span>")
-                        .addClass("fa")
-                        .addClass(icon || "fa-info-circle-o")
-                        .css("font-size", "22px")
-                        .css("line-height", "26px")
-                        .css("margin-right", "5px")
-                        .css("color", color || "#D0D0D0");
-
-                    const textSpan = $("<span></span>")
-                        .text(text)
-                        .css("color", "#707070")
-                        .css("text-overflow", "ellipsis")
-                        .css("overflow", "hidden")
-                        .css("white-space", "nowrap")
-                        .css("font-size", "12px")
-                        .css("line-height", "20px");
-
-                    div.css("margin", "10px").css("text-align", "center").addClass("dominfomessagediv").append(iconSpan).append(textSpan);
-                }
-                $(id).append(div);
-            },
-            hide: function (id) {
-                $(id).children(".dominfomessagediv").remove();
-            }
-        },
-        noDataMessage: {
-            show: function (id, text) {
-                util.printDOMMessage.show(id, text, "fa-search");
-            },
-            hide: function (id) {
-                util.printDOMMessage.hide(id);
-            }
-        },
-        errorMessage: {
-            show: function (id, text) {
-                util.printDOMMessage.show(id, text, "fa-exclamation-triangle", "#FFCB3D");
-            },
-            hide: function (id) {
-                util.printDOMMessage.hide(id);
-            }
-        },
-        cutString: function (text, textLength) {
-            try {
-                if (textLength < 0) {
-                    return text;
-                } else {
-                    return text.length > textLength ? text.substring(0, textLength - 3) + "..." : text;
-                }
-            } catch (e) {
-                return text;
-            }
-        },
-        isBetween: function (pValue, pValue2, pRange) {
-            const range = pRange || 0,
-                min = pValue2 - range,
-                max = pValue2 + range;
-            return pValue >= min && pValue <= max;
-        }
-    };
-
-    /***********************************************************************
-     **
-     ** Used to format a date nice
-     **
-     ***********************************************************************/
-    function formatDate(pDate, pFormat) {
-        const date = new Date(pDate);
-        if (apex.date && typeof apex.date.format === "function") {
-            return apex.date.format(date, pFormat);
-        }
-        const lang = (apex.locale && apex.locale.getLanguage) ? apex.locale.getLanguage() : undefined;
-        return date.toLocaleDateString(lang);
-    }
-
-    /***********************************************************************
-     **
-     ** Used to set parameter from data or from config
-     **
-     ***********************************************************************/
-    function setObjectParameter(srcValue, cfgValue, convData2Bool) {
+    const utils = window.RoWe.utils;
+    // ---------------------------------------------------------------------------
+    // Used to set parameter from data or from config
+    // ---------------------------------------------------------------------------
+    const setObjectParameter = (srcValue, cfgValue, convData2Bool) => {
         if (convData2Bool) {
             if (typeof srcValue !== "undefined" && srcValue != null) {
                 if (srcValue === 1 || srcValue === "true") {
@@ -322,114 +19,200 @@ const apexBIDashBoard = function (apex, $, DOMPurify, Masonry, pell) {
                 return cfgValue;
             }
         } else {
-            if (util.isDefinedAndNotNull(srcValue)) {
+            if (utils.isDefinedAndNotNull(srcValue)) {
                 return srcValue;
             } else {
                 return cfgValue;
             }
         }
-    }
-
-    /***********************************************************************
-     **
-     ** Used to define svg shadows if needed
-     **
-     ***********************************************************************/
-    function defineSVGShadows(pSVG, pID, pY, pX, pSize) {
-        const defs = pSVG.append("defs");
-
-        const filter = defs.append("filter").attr("id", pID);
-
-        filter.append("feGaussianBlur").attr("in", "SourceAlpha").attr("stdDeviation", pSize).attr("result", "blur");
-        filter.append("feOffset").attr("in", "blur").attr("dx", pX).attr("dy", pY).attr("result", "offsetBlur");
-        filter.append("feFlood").attr("in", "offsetBlur").attr("flood-color", "#000").attr("flood-opacity", "0.26").attr("result", "offsetColor");
-        filter.append("feComposite").attr("in", "offsetColor").attr("in2", "offsetBlur").attr("operator", "in").attr("result", "offsetBlur");
-
-        const feMerge = filter.append("feMerge");
-
-        feMerge.append("feMergeNode").attr("in", "offsetBlur");
-        feMerge.append("feMergeNode").attr("in", "SourceGraphic");
-    }
-
-    /***********************************************************************
-     **
-     ** Used to add the footer to the region
-     **
-     ***********************************************************************/
-    function addCFooter(pRegion) {
-        const footer = $("<div></div>");
-        footer.css("position", "absolute");
-        footer.css("margin", "-5px");
-        footer.css("bottom", "0px");
-        footer.css("right", "10px");
-        footer.css("font-size", "9px");
-        footer.css("color", "rgb(0,0,0,0.3)");
-        footer.css("line-height", "9px");
-
-        const logo = $("<i></i>");
-        logo.addClass("fa");
-        logo.addClass("fa-heart");
-        logo.css("font-size", "9px");
-        logo.css("color", "inherit");
-        logo.css("opacity", "0.3");
-        logo.css("line-height", "10px");
-
-        const link = $("<a></a>");
-        link.attr("href", "https://linktr.ee/ronny.weiss");
-        link.attr("target", "_blank");
-        link.css("color", "inherit");
-
-        link.append(logo);
-
-        const logo1 = $("<i></i>");
-        logo1.addClass("fa");
-        logo1.addClass("fa-apex");
-        logo1.css("font-size", "9px");
-        logo1.css("color", "inherit");
-        logo1.css("opacity", "0.3");
-        logo1.css("line-height", "10px");
-
-        const link1 = $("<a></a>");
-        link1.attr("href", "https://apex.oracle.com");
-        link1.attr("target", "_blank");
-        link1.css("color", "inherit");
-
-        link1.append(logo1);
-
-        footer.append("Build with ");
-        footer.append(link);
-        footer.append(" for ");
-        footer.append(link1);
-
-        $(pRegion).append(footer);
-    }
-
-    /***********************************************************************
-     **
-     ** function to escape of sanitize html
-     **
-     ***********************************************************************/
-    function escapeOrSanitizeHTML(pHTML, pOptions, pIsSafeItem, pRequireHTMLEscape) {
-        /* escape html if escape is set */
-        if (pRequireHTMLEscape !== false) {
-            return util.escapeHTML(pHTML);
+    };
+    // helper: set an attribute on an element only if the value is defined
+    // (not undefined) — avoids the isDefinedAndNotNull boilerplate at call sites
+    const setAttrIfDefined = (pElement, pName, pValue) => {
+        if (typeof pValue !== "undefined" && pValue !== null && pValue !== "") {
+            pElement.setAttribute(pName, String(pValue));
         }
+    };
+    // helper: set-or-REMOVE an item frame attribute — the payload is the single
+    // source of truth for the item frame: a dropped/empty frame value removes
+    // the attribute so the element drops the frame node (setAttrIfDefined only
+    // skips undefined — stale frame nodes would survive a removed title/subtext/
+    // options link, e.g. the harness "Toggle item chrome")
+    const setItemFrameAttribute = (pElement, pAttributeName, pAttributeValue) => {
+        if (pAttributeValue === undefined || pAttributeValue === null || pAttributeValue === "") {
+            pElement.removeAttribute(pAttributeName);
+        } else {
+            pElement.setAttribute(pAttributeName, String(pAttributeValue));
+        }
+    };
+    // helper: find the item's web component among the col div's children — null
+    // when no element exists yet (first render of an unknown item type)
+    const findItemElement = (pItemSelector) => {
+        const itemChildren = $(pItemSelector)[0].children;
+        for (let childIndex = 0; childIndex < itemChildren.length; childIndex++) {
+            const localName = itemChildren[childIndex].localName;
+            if (localName && localName.startsWith("rw-bida-item-")) {
+                return itemChildren[childIndex];
+            }
+        }
+        return null;
+    };
+    // helper: find-or-create the typed item web component in the col div — the
+    // per-item error path (pOnError) is wired once, at creation
+    const getOrCreateElement = (pSel$, pTagName, pOnError) => {
+        let element = pSel$.find(pTagName)[0];
+        if (!element) {
+            element = document.createElement(pTagName);
+            if (utils.isDefinedAndNotNull(pOnError)) {
+                element.onRenderError = pOnError;
+            }
+            pSel$.append(element);
+        }
+        return element;
+    };
+    // helper: create the generic frame element (<rw-bida-item-frame>, registered
+    // in js/base.js) for an item region that has no specific item web component —
+    // the frame (title/subtext/options links) then survives error/no-data states
+    // instead of disappearing together with the missing content element.
+    // onRenderError only logs: the generic element IS the error fallback, so a
+    // render error routed back through it could loop.
+    const createGenericFrameElement = (pItemSelector) => {
+        const element = document.createElement("rw-bida-item-frame");
+        element.onRenderError = (pError) => {
+            utils.logError({
+                fct: "createGenericFrameElement",
+                msg: "Error while trying to render the generic frame element",
+                err: pError
+            });
+        };
+        $(pItemSelector).append(element);
+        return element;
+    };
+    // helper: ensure an item region has a frame-owning element — the specific item
+    // web component when the type produced one, otherwise the generic frame
+    // element. The frame (title/subtext/options links) therefore survives every
+    // state (normal, error, no-data) for every item.
+    const ensureItemElement = (pItemSelector) => {
+        const element = findItemElement(pItemSelector) || createGenericFrameElement(pItemSelector);
+        // the generic frame element never receives the specific-element scalar
+        // attributes — mirror the resolved item height from the col div's inline
+        // min-height so the element's _contentHeight (and therefore the state
+        // message box geometry, incl. the bottom-anchored options links) matches
+        // the item box instead of collapsing to the message height
+        if (!element.hasAttribute("item-height")) {
+            const itemHeight = $(pItemSelector).css("min-height");
+            if (itemHeight && itemHeight !== "0px") {
+                element.setAttribute("item-height", itemHeight);
+            }
+        }
+        return element;
+    };
+    // helper: show the error state of an item region — routes to the element's
+    // internal state API (the frame survives, the content container shows the
+    // message); creates the generic frame element when no specific element
+    // exists, so the frame is never lost.
+    const showItemErrorMessage = (pItemSelector, pMessage) => {
+        ensureItemElement(pItemSelector).showErrorMessage(pMessage);
+    };
+    // helper: show the no-data state of an item region — same routing as
+    // showItemErrorMessage
+    const showItemNoDataMessage = (pItemSelector, pMessage) => {
+        ensureItemElement(pItemSelector).showNoDataMessage(pMessage);
+    };
+    // ---------------------------------------------------------------------------
+    // Used to add the footer to the region
+    // ---------------------------------------------------------------------------
+    const addCFooter = (pRegion) => {
+        // get-or-create — reconciled renders keep the container children (no more
+        // container$.empty()), so the footer must not accumulate across refreshes
+        if ($(pRegion).children(".bida-c-footer").length > 0) {
+            return;
+        }
+        const footer$ = $("<div></div>")
+            .addClass("bida-c-footer")
+            .css("position", "absolute")
+            .css("margin", "-5px")
+            .css("bottom", "0px")
+            .css("right", "10px")
+            .css("font-size", "9px")
+            .css("color", "rgb(0,0,0,0.3)")
+            .css("line-height", "9px");
 
-        /* if safe item return full html*/
+        const logoHeart$ = utils.getIcon$("fa-heart")
+            .css("font-size", "9px")
+            .css("color", "inherit")
+            .css("opacity", "0.3")
+            .css("line-height", "10px");
+        const link$ = $("<a></a>")
+            .attr("href", "https://linktr.ee/ronny.weiss")
+            .attr("target", "_blank")
+            .attr("rel", "noopener")
+            // icon-only link — aria-label is the only accessible name for screen
+            // readers; hardcoded English on purpose (message-table exception,
+            // see .agents/workflows/text-messages.md)
+            .attr("aria-label", "Developer website, opens in new tab")
+            .css("color", "inherit")
+            .append(logoHeart$);
+
+        const logoAPEX$ = utils.getIcon$("fa-apex")
+            .css("font-size", "9px")
+            .css("color", "inherit")
+            .css("opacity", "0.3")
+            .css("line-height", "10px");
+
+        const link1$ = $("<a></a>")
+            .attr("href", "https://oracleapex.com")
+            .attr("target", "_blank")
+            .attr("rel", "noopener")
+            // icon-only link — aria-label is the only accessible name for screen
+            // readers; hardcoded English on purpose (message-table exception)
+            .attr("aria-label", "Oracle APEX, opens in new tab")
+            .css("color", "inherit")
+            .append(logoAPEX$);
+
+        footer$
+            .append("Build with ")
+            .append(link$)
+            .append(" for ")
+            .append(link1$);
+        $(pRegion).append(footer$);
+    };
+    // ---------------------------------------------------------------------------
+    // function to escape html — the escape gate is the region's escape_output
+    // setting (pRequireHTMLEscape); everything else passes through as given
+    // (pOptions is kept for the positional call sites, unused since the
+    // feature-based sanitizer gate was removed 26.12.17)
+    // ---------------------------------------------------------------------------
+    const escapeOrSanitizeHTML = (pHTML, pOptions, pIsSafeItem, pRequireHTMLEscape) => {
+        // escape html if escape is set
+        if (pRequireHTMLEscape !== false) {
+            return utils.escapeHTML(pHTML);
+        }
+        // if safe item return full html
         if (pIsSafeItem === true) {
             return pHTML;
         }
-
-        /* if sanitizer is activated sanitize html */
-        if ($.inArray("sanitizer", pOptions.features) > -1 && pIsSafeItem !== true) {
+        // if sanitizer is activated sanitize html
+        if ($.inArray("sanitizer", pOptions.features || []) > -1) {
             return DOMPurify.sanitize(pHTML, pOptions.purifyOptions);
-        } else {
-            return pHTML;
         }
-    }
-
+        // otherwise the html passes through as given — the app author controls
+        // escaping via pRequireHTMLEscape, safe items render their html as-is
+        return pHTML;
+    };
+    // helper: gate the HTML-bearing tooltip field per row (chart + heatmap value
+    // payloads) — the gate stays in the engine; the element renders the given
+    // tooltip HTML as-is
+    const gateTooltipRows = (pRows, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape) =>
+        Array.isArray(pRows) ? pRows.map((rowData) => {
+            const safeRow = Object.assign({}, rowData);
+            if (utils.isDefinedAndNotNull(safeRow.tooltip)) {
+                safeRow.tooltip = escapeOrSanitizeHTML(safeRow.tooltip, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
+            }
+            return safeRow;
+        }) : [];
     return {
-        initialize: function (
+        initialize: (
             pRegionID,
             pRegionIDRefresh,
             pAjaxID,
@@ -437,7 +220,6 @@ const apexBIDashBoard = function (apex, $, DOMPurify, Masonry, pell) {
             pErrMsg,
             pDefaultConfigJSON,
             pLoadingMethod,
-            pFeatures,
             pChartConfigJSON,
             pItems2Submit,
             pItems2SubmitImg,
@@ -447,10 +229,11 @@ const apexBIDashBoard = function (apex, $, DOMPurify, Masonry, pell) {
             pMapOptions,
             pTableConfigJSON,
             pClockOptions,
-            pCalendarOptions
-        ) {
-            apex.debug.info({
-                fct: `${util.featureDetails.name} - initialize`,
+            pCalendarOptions,
+            pAdvancedFeatures
+        ) => {
+            utils.logInfo({
+                fct: "initialize",
                 arguments: {
                     pRegionID: pRegionID,
                     pRegionIDRefresh: pRegionIDRefresh,
@@ -459,7 +242,6 @@ const apexBIDashBoard = function (apex, $, DOMPurify, Masonry, pell) {
                     pErrMsg: pErrMsg,
                     pDefaultConfigJSON: pDefaultConfigJSON,
                     pLoadingMethod: pLoadingMethod,
-                    pFeatures: pFeatures,
                     pChartConfigJSON: pChartConfigJSON,
                     pItems2Submit: pItems2Submit,
                     pItems2SubmitImg: pItems2SubmitImg,
@@ -469,230 +251,115 @@ const apexBIDashBoard = function (apex, $, DOMPurify, Masonry, pell) {
                     pMapOptions: pMapOptions,
                     pTableConfigJSON: pTableConfigJSON,
                     pClockOptions: pClockOptions,
-                    pCalendarOptions: pCalendarOptions
-                },
-                featureDetails: util.featureDetails
+                    pCalendarOptions: pCalendarOptions,
+                    pAdvancedFeatures: pAdvancedFeatures
+                }
             });
-
             const containerIDSel = "#" + pRegionID,
-                container = $(containerIDSel),
-                loaderSel = "#" + pRegionIDRefresh,
-                regionSizerID = pRegionID + "-sizer";
-
-            let masonry,
-                mapJSON = {},
-                timers = {},
+                container$ = $(containerIDSel),
+                loaderSel = "#" + pRegionIDRefresh;
+            const timers = {};
+            // drag control holder — drawGridItems re-points enable/disable at the
+            // current render's closures on every render (the drag engine instance
+            // persists per region); the region API
+            // (apex.region(...).enableSort/disableSort) delegates here
+            const dragControl = { enable: null, disable: null };
+            let dragInstance = null,
+                gridDragActive = false,
                 keepScroll = 0,
                 asyncAjaxReference = 0;
-
-            const masonryAPI = {
-                initMasonry: function () {
-                    if (masonry) {
-                        masonry.destroy();
-                    }
-                    /* option for masonry */
-                    const masonryIdentifier = "." + pRegionID,
-                        masonryJSON = {
-                            itemSelector: "." + pRegionID + "-item",
-                            columnWidth: "." + regionSizerID,
-                            horizontalOrder: false,
-                            initLayout: true,
-                            percentPosition: true,
-                            transitionDuration: 0,
-                            gutter: 0
-                        };
-
-                    masonry = new Masonry(masonryIdentifier, masonryJSON);
-                },
-                /* update layoput and keep scroll position */
-                resizeMasonry: function () {
-                    if (masonry) {
-                        masonry.layout();
-                        $(document).scrollTop(keepScroll);
-                    }
-                }
+            // grid row metrics — the row quantum + the vertical gap the row spans
+            // absorb. Read LIVE inside updateGridRowSpans (below), not captured
+            // once: a load-time change of the CSS variables (late theme CSS,
+            // theme roller) must not leave the span math on stale values.
+            // (css/grid.css defines both on :root.)
+            const getGridRowMetrics = () => ({
+                unit: utils.getCssVarInPx("--bida-grid-row-unit") || 8,
+                gap: utils.getCssVarInPx("--bida-container-item-margin")
+            });
+            // masonry replacement (26.12.15): the browser places the columns
+            // natively (CSS grid, normal flow); JS only quantizes each item's
+            // height into whole row tracks so the vertical rhythm matches the old
+            // masonry margin — span = the number of tracks fitting height + gap
+            const updateGridRowSpans = () => {
+                const metrics = getGridRowMetrics();
+                container$.children(".bida-container-item").each(function () {
+                    const span = Math.max(1, Math.ceil((this.offsetHeight + metrics.gap) / metrics.unit));
+                    this.style.gridRowEnd = "span " + span;
+                });
+                $(document).scrollTop(keepScroll);
             };
-
-            if (pRegionID && container.length > 0) {
-                container.addClass(pRegionID);
-                util.loader.start(loaderSel);
-
-                /* this default json is used if something is missing in config */
+            // ONE ResizeObserver for the region's lifetime: the container watch
+            // catches breakpoint/width changes, the per-item watches (drawItemRegion
+            // observes each new col and unobserves removed ones) catch content
+            // growth (async data, table rows, toggled chrome) — no item-list
+            // caching like masonry had, nothing to reload
+            const gridResizeObserver = new ResizeObserver(
+                utils.debounce(() => {
+                    // drag in progress: the grid is intentionally in list-like
+                    // flow while dragging (see .bida-container--dragging in
+                    // css/grid.css) — layout churn mid-drag is exactly what the
+                    // oscillation feeds on; spans are re-quantized once on end
+                    if (gridDragActive) {
+                        return;
+                    }
+                    if (!document.hidden && container$.is(":visible")) {
+                        updateGridRowSpans();
+                    }
+                })
+            );
+            // settle pass: after first paint the theme fonts land and the frame
+            // metrics change once (the APEX theme swaps them post-load; the
+            // harness has no theme fonts, so this never shows there) — re-
+            // quantize the row spans when the fonts are ready and again at
+            // window load so the grid never shows a post-load spacing jump
+            if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+                document.fonts.ready.then(() => updateGridRowSpans());
+            }
+            window.addEventListener("load", () => updateGridRowSpans());
+            if (pRegionID && container$.length > 0) {
+                container$.addClass(pRegionID);
+                // the container watch catches breakpoint/width changes — the per-item
+                // watches are added in drawItemRegion as cols come and go
+                gridResizeObserver.observe(container$[0]);
+                utils.loader.start(loaderSel);
+                // this default json is used if something is missing in config
                 const stdConfigJSON = {
                     footprint: true,
                     isSortable: false,
+                    sizeCorrection: utils.getCssVarInPx("--bida-container-item-margin"),
                     colSpan: 12,
-                    sizeCorrection: 10,
                     itemClasses: "",
                     height: 400,
                     refresh: 0,
-                    backColor: "transparent",
-                    color: "inherit",
-                    boxShadow: "0px 0px 6px 0.32px rgba(0, 0, 0, 0.26)",
+                    backColor: null,
+                    color: null,
+                    boxShadow: null,
                     optionsLink: {
-                        backColor: "transparent",
+                        // default: the APEX theme's button background — a var()
+                        // reference; where the token is undefined the declaration
+                        // degrades gracefully to transparent (as a null default did)
+                        backColor: "var(--a-button-background-color)",
                         color: "inherit",
                         icon: "fa-link"
                     },
                     optionsLinkTop: {
-                        backColor: "transparent",
-                        color: "inherit",
+                        // same theme-button default as optionsLink (see above)
+                        backColor: "var(--a-button-background-color)",
+                        color: null,
                         icon: "fa-link"
                     },
                     title: {
-                        backColor: "transparent",
-                        color: "inherit",
+                        backColor: null,
+                        color: null,
                         icon: null
                     }
                 };
-
-                /* default table options */
-                const stdTableConfigJSON = {
-                    header: {
-                        background: "white",
-                        textAlign: "left",
-                        color: "inherit",
-                        border: "1px solid rgba(240, 240, 240, 1)"
-                    },
-                    cells: {
-                        background: "transparent",
-                        textAlign: "left",
-                        color: "inherit",
-                        border: "1px solid rgba(240, 240, 240, 1)"
-                    },
-                    evenRow: {
-                        background: "white",
-                        textAlign: "left",
-                        color: "inherit",
-                        borderBottom: "1px solid rgba(240, 240, 240, 1)"
-                    },
-                    oddRow: {
-                        background: "rgb(240,240,240)",
-                        textAlign: "left",
-                        color: "inherit",
-                        borderBottom: "1px solid rgba(240, 240, 240, 1)"
-                    }
-                };
-
-                /* default d3JS map options */
-                const stdMapConfigJSON = {
-                    tour: {
-                        enabled: true,
-                        direction: "right",
-                        speed: 2,
-                        start: -30,
-                        shadowEffect: true
-                    },
-                    circles: {
-                        color: "rgb(97, 159, 209)",
-                        radius: 5,
-                        opacity: 0.8,
-                        opacityHover: 0.65,
-                        shadows: false
-                    },
-                    map: {
-                        stroke: "#303030",
-                        strokeWidth: "0.5px",
-                        color: "#eee",
-                        centerLongitude: 0,
-                        centerLatitude: 0,
-                        initialZoom: 1,
-                        zoomEnabled: true,
-                        shadows: true
-                    }
-                };
-
-                /* default d3JS billboard charts options */
-                const stdChartConfigJSON = {
-                    axisLabelPosition: "inner3",
-                    background: null,
-                    chartTitle: null,
-                    gauge: {
-                        min: 0,
-                        max: null,
-                        type: "single",
-                        width: null,
-                        arcMinWidth: null,
-                        fullCircle: false,
-                        title: null,
-                        axisLabels: true
-                    },
-                    grid: {
-                        x: true,
-                        y: true
-                    },
-                    legend: {
-                        position: "right",
-                        show: true
-                    },
-                    line: {
-                        step: "step"
-                    },
-                    padding: {
-                        bottom: null,
-                        left: null,
-                        right: null,
-                        top: null
-                    },
-                    rotateAxis: false,
-                    showDataLabels: false,
-                    showDataPoints: true,
-                    showAbsoluteValues: false,
-                    threshold: 0.05,
-                    tooltip: {
-                        grouped: true,
-                        show: true
-                    },
-                    transitionDuration: 200,
-                    x: {
-                        axisHeight: null,
-                        label: "x Axis",
-                        timeFormat: "%Y-%m-%dT%H:%M:%S",
-                        type: "category",
-                        tick: {
-                            cutAfter: 30,
-                            maxNumber: 25,
-                            multiline: false,
-                            rotation: 60,
-                            autoRotate: true,
-                            timeFormat: "%y-%m-%d %H:%M",
-                            fit: true
-                        }
-                    },
-                    y: {
-                        label: "y Axis 1",
-                        log: false,
-                        max: null,
-                        min: null,
-                        unit: null,
-                        tick: {
-                            maxNumber: null
-                        }
-                    },
-                    y2: {
-                        label: "y Axis 2",
-                        log: false,
-                        max: null,
-                        min: null,
-                        unit: null,
-                        tick: {
-                            maxNumber: null
-                        }
-                    },
-                    zoom: {
-                        enabled: true,
-                        type: "scroll",
-                        rescale: false
-                    }
-                };
-
-                /* default purify js - sanitizer options */
-                const stdSanatizerConfigJSON = {
+                // default purify js - sanitizer options
+                const stdSanitizerConfigJSON = {
                     ALLOWED_ATTR: [
-                        "accesskey",
                         "align",
                         "alt",
-                        "always",
                         "autocomplete",
                         "autoplay",
                         "border",
@@ -746,7 +413,6 @@ const apexBIDashBoard = function (apex, $, DOMPurify, Masonry, pell) {
                         "img",
                         "label",
                         "li",
-                        "nl",
                         "ol",
                         "p",
                         "pre",
@@ -767,550 +433,577 @@ const apexBIDashBoard = function (apex, $, DOMPurify, Masonry, pell) {
                     ]
                 };
 
-                /* default clock options */
-                const stdClockConfigJSON = {
-                    shadows: false,
-                    label: {
-                        labelColor: "#303030",
-                        labelColor2: "#303030"
-                    },
-                    hour: {
-                        labelColor: "#303030",
-                        tickColor: "#999"
-                    },
-                    second: {
-                        label: false,
-                        labelColor: "#707070",
-                        tickColor: "#ccc"
-                    },
-                    hands: {
-                        color: "#303030",
-                        coverFillColor: "white",
-                        coverStrokeColor: "#999",
-                        coverSize: 2
-                    },
-                    circle: {
-                        color: "#ccc",
-                        width: 5,
-                        fillColor: "#eeeeee"
+                // ---------------------------------------------------------------------------
+                // function to get data from APEX
+                // ---------------------------------------------------------------------------
+                const getData = (pDefaultConfig, pIsRefresh) => {
+                    if (pIsRefresh) {
+                        utils.loader.start(loaderSel);
+                        asyncAjaxReference += 1;
                     }
-                };
+                    const submitItems = pDefaultConfig.items2Submit,
+                        onSyncError = (pData) => {
 
-                const stdCalendarConfigJSON = {
-                    eventLimitPerDay: 2,
-                    viewType: "dayGridMonth",
-                    displayTime: true,
-                    hours12: false,
-                    timeGridStartTime: "06:00:00",
-                    stickyHeaderDates: "auto"
-                };
 
+                            container$
+                                .empty()
+                                .addClass("bida-container-nodat");
+                            utils.errorMessage.show(containerIDSel, pDefaultConfig.errorMessage);
+                            utils.loader.stop(loaderSel);
+                            if (pData.responseText) {
+                                utils.logError({
+                                    fct: "getData",
+                                    msg: pData.responseText
+                                });
+                            }
+                        };
+                    // call APEX server
+                    apex.server.plugin(
+                        pAjaxID,
+                        {
+                            pageItems: submitItems,
+                            x01: "items"
+                        },
+                        {
+                            success: (pData) => {
+                                drawGridItems(pData, pDefaultConfig);
+                                if (pIsRefresh) {
+                                    container$.trigger("refreshed");
+                                }
+                            },
+                            error: (pJqXHR, pTextStatus) => {
+                                // navigation-abort guard: an aborted request (browser
+                                // navigating away) is not a genuine failure — suppress
+                                // the region error message (foundation helper)
+                                if (utils.isNavigationAbort(pJqXHR, pTextStatus)) {
+                                    utils.logInfo({
+                                        fct: "getData",
+                                        msg: "AJAX request canceled due to page navigation — error display suppressed"
+                                    });
+                                    return;
+                                }
+                                onSyncError(pJqXHR);
+                                if (pIsRefresh) {
+                                    container$.trigger("refreshed");
+                                }
+                            },
+                            dataType: "json"
+                        }
+                    );
+                };
+                // draw grid container and get data to init dashboard
+                // merge main config
+                const configJSON = utils.jsonSaveExtend(stdConfigJSON, pDefaultConfigJSON);
+                // feature keywords (the region's Features attribute, ":"-separated):
+                // "sanitizer" re-activates the DOMPurify gate inside
+                // escapeOrSanitizeHTML, "inlineimagesdownload" the Unleash-RTE
+                // image resolution, "note" the note editor
                 let featureArr;
-
-                /* build array of features */
-                if (util.isDefinedAndNotNull(pFeatures)) {
-                    featureArr = pFeatures.split(":");
+                if (utils.isDefinedAndNotNull(pAdvancedFeatures)) {
+                    featureArr = pAdvancedFeatures.split(":");
                 }
-
-                /* draw grid container and get data to init dashboard */
-                let configJSON = {},
-                    chartConfigJSON = {},
-                    tableConfigJSON = {},
-                    purifyOptions = {},
-                    mapOptions = {},
-                    clockOptions = {},
-                    calendarOptions = {};
-
-                /* merge main config */
-                configJSON = util.jsonSaveExtend(stdConfigJSON, pDefaultConfigJSON);
-                /* add features array to configJSON */
                 configJSON.features = [];
-
                 if (featureArr && featureArr.length > 0) {
                     configJSON.features = featureArr;
                 }
-
-                /* merge config for chart if feature is activated */
-                if ($.inArray("charts", configJSON.features) > -1) {
-                    chartConfigJSON = util.jsonSaveExtend(stdChartConfigJSON, pChartConfigJSON);
-                    configJSON.d3JSchart = chartConfigJSON;
-                } else {
-                    configJSON.d3JSchart = null;
-                }
-
-                /* merge config for table if feature is activated */
-                if ($.inArray("table", configJSON.features) > -1) {
-                    tableConfigJSON = util.jsonSaveExtend(stdTableConfigJSON, pTableConfigJSON);
-                    configJSON.table = tableConfigJSON;
-                } else {
-                    configJSON.table = null;
-                }
-
-                /* merge config for sanitizer if feature is activated */
+                // merge the region config for each item family — the element's
+                // internal DEFAULTS are the standard defaults now; the region
+                // config only adds what the app author set. A null region
+                // config merges to an empty object (jsonSaveExtend uses
+                // $.extend), so every family key below is always an object
+                configJSON.d3JSchart = utils.jsonSaveExtend({}, pChartConfigJSON);
+                configJSON.table = utils.jsonSaveExtend({}, pTableConfigJSON);
+                // merge config for sanitizer if feature is activated
                 if ($.inArray("sanitizer", configJSON.features) > -1) {
-                    purifyOptions = util.jsonSaveExtend(stdSanatizerConfigJSON, pPurifyOptions);
-                    configJSON.purifyOptions = purifyOptions;
+                    configJSON.purifyOptions = utils.jsonSaveExtend(stdSanitizerConfigJSON, pPurifyOptions);
                 } else {
                     configJSON.purifyOptions = null;
                 }
-
-                /* merge config for d3JS map if feature is activated */
-                if ($.inArray("map", configJSON.features) > -1) {
-                    mapOptions = util.jsonSaveExtend(stdMapConfigJSON, pMapOptions);
-                    configJSON.mapOptions = mapOptions;
-                } else {
-                    configJSON.mapOptions = null;
-                }
-
-                /* merge config for clock if feature is activated */
-                if ($.inArray("clock", configJSON.features) > -1) {
-                    clockOptions = util.jsonSaveExtend(stdClockConfigJSON, pClockOptions);
-                    configJSON.clockOptions = clockOptions;
-                } else {
-                    configJSON.clockOptions = null;
-                }
-
-                /* merge config for clock if feature is activated */
-                if ($.inArray("calendar", configJSON.features) > -1) {
-                    calendarOptions = util.jsonSaveExtend(stdCalendarConfigJSON, pCalendarOptions);
-                    configJSON.calendarOptions = calendarOptions;
-                } else {
-                    configJSON.calendarOptions = null;
-                }
-
+                configJSON.mapOptions = utils.jsonSaveExtend({}, pMapOptions);
+                configJSON.clockOptions = utils.jsonSaveExtend({}, pClockOptions);
+                configJSON.calendarOptions = utils.jsonSaveExtend({}, pCalendarOptions);
                 configJSON.noDataMessage = pNoDataMsg;
                 configJSON.errorMessage = pErrMsg;
-
                 configJSON.items2Submit = pItems2Submit;
                 configJSON.items2SubmitImg = pItems2SubmitImg;
-
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - initialize`,
-                    finalConfigJSON: configJSON,
-                    featureDetails: util.featureDetails
+                utils.logInfo({
+                    fct: "initialize",
+                    finalConfigJSON: configJSON
                 });
-
-                /* keep scrollPosition */
-                $(document).on("scroll touchmove", function () {
+                // keep scrollPosition
+                $(document).on("scroll touchmove", () => {
                     keepScroll = $(document).scrollTop();
                 });
-
-                /* get data and draw */
-                getData(pLoadingMethod, configJSON);
-
-                /* try to bind APEX refreh event if "APEX" exists */
+                // get data and draw
+                getData(configJSON);
+                // try to bind APEX refresh event if "APEX" exists
                 try {
                     if (pRegionIDRefresh) {
-                        $(loaderSel).bind("apexrefresh", function () {
-                            apex.debug.info({
-                                fct: `${util.featureDetails.name} - initialize`,
-                                msg: "Refresh event was fired",
-                                featureDetails: util.featureDetails
+                        // legacy refresh path — keeps working on APEX 21.1 (no
+                        // apex.region API) and for manual apexrefresh triggers
+                        $(loaderSel).bind("apexrefresh", () => {
+                            utils.logInfo({
+                                fct: "initialize",
+                                msg: "Refresh event was fired"
                             });
-                            getData(pLoadingMethod, configJSON, true);
+                            getData(configJSON, true);
                         });
+                        // APEX region API (21.2+): register the region
+                        // implementation — apex.region(pRegionIDRefresh).refresh()
+                        // routes here directly. pRegionIDRefresh is the region
+                        // static ID (the APEX region element's DOM id). The DA
+                        // framework takes either the registered refresh or the
+                        // legacy apexrefresh path — never both, so there is no
+                        // double refresh; the binding above stays as the 21.1
+                        // fallback
+                        if (typeof apex.region !== "undefined" && typeof apex.region.create === "function") {
+                            apex.region.create(pRegionIDRefresh, {
+                                type: window.RoWe.bida.featureDetails.name,
+                                refresh: () => {
+                                    utils.logInfo({
+                                        fct: "initialize",
+                                        msg: "Refresh event was fired"
+                                    });
+                                    getData(configJSON, true);
+                                },
+                                focus: () => {
+                                    // keyboard focus goes to the first focusable
+                                    // item (sortable items carry tabindex=0),
+                                    // otherwise the region is scrolled into view
+                                    const firstFocusable$ = container$.find("[tabindex]").first();
+                                    if (firstFocusable$.length) {
+                                        firstFocusable$[0].focus();
+                                    } else if (container$.length) {
+                                        container$[0].scrollIntoView({ behavior: "smooth", block: "start" });
+                                    }
+                                },
+                                // refresh one item by its item-id attribute — the
+                                // app author controls itemID through the AJAX
+                                // payload (the engine stamps every col with
+                                // item-id=<itemID>). Only async items carry an
+                                // itemrefresh handler — for sync items the
+                                // trigger is a no-op by design (their data is
+                                // part of the region payload, nothing to re-fetch)
+                                refreshItem: (pItemID) => {
+                                    const itemCol$ = container$.children("[item-id]")
+                                        .filter((i, col) => col.getAttribute("item-id") === String(pItemID));
+                                    if (itemCol$.length === 0) {
+                                        utils.logWarn({
+                                            fct: "initialize",
+                                            msg: `No item with item-id "${pItemID}" found in region ${pRegionIDRefresh}`
+                                        });
+                                    } else {
+                                        itemCol$.trigger("itemrefresh");
+                                    }
+                                },
+                                // delegate to the drag control holder — drawGridItems
+                                // re-points it at the current render's closures
+                                enableSort: () => {
+                                    if (typeof dragControl.enable === "function") {
+                                        dragControl.enable();
+                                    } else {
+                                        utils.logWarn({
+                                            fct: "initialize",
+                                            msg: "enableSort was called before the first render"
+                                        });
+                                    }
+                                },
+                                disableSort: () => {
+                                    if (typeof dragControl.disable === "function") {
+                                        dragControl.disable();
+                                    } else {
+                                        utils.logWarn({
+                                            fct: "initialize",
+                                            msg: "disableSort was called before the first render"
+                                        });
+                                    }
+                                },
+                                // current item order as an array of item-id
+                                // strings (DOM order) — the same list the
+                                // "sortorder" event passes on drop (there as a
+                                // ":"-joined string; arr.join(":") reproduces
+                                // the event payload). Pure getter: reads the
+                                // DOM, works whether or not sorting is enabled
+                                getSortorder: () => {
+                                    const arr = [];
+
+                                    container$.find(".bida-container-item").each((i, item) => {
+                                        arr.push($(item).attr("item-id"));
+                                    });
+                                    return arr;
+                                }
+                            });
+                        }
                     } else {
-                        apex.debug.error({
-                            fct: `${util.featureDetails.name} - initialize`,
-                            msg: "Can't bind refresh event because Refresh Region ID is missing",
-                            featureDetails: util.featureDetails
+                        utils.logError({
+                            fct: "initialize",
+                            msg: "Can't bind refresh event because Refresh Region ID is missing"
                         });
                     }
                 } catch (e) {
-                    apex.debug.error({
-                        fct: `${util.featureDetails.name} - initialize`,
+                    utils.logError({
+                        fct: "initialize",
                         msg: "Can't bind refresh event on",
-                        err: e,
-                        featureDetails: util.featureDetails
+                        err: e
                     });
                 }
-
-                /* Used to set a refresh via json configuration */
+                // Used to set a refresh via json configuration
                 if (configJSON.refresh > 0) {
-                    let bidaRefresh = setInterval(function () {
-                        if ($(container).length === 0) {
+                    const bidaRefresh = setInterval(() => {
+                        // re-query — container$ is captured once and keeps its length
+                        // even after the region has been removed from the DOM
+                        if ($(containerIDSel).length === 0) {
                             clearInterval(bidaRefresh);
                         } else {
-                            apex.debug.info({
-                                fct: `${util.featureDetails.name} - initialize`,
-                                msg: "Refresh by time was fired",
-                                featureDetails: util.featureDetails
+                            utils.logInfo({
+                                fct: "initialize",
+                                msg: "Refresh by time was fired"
                             });
-                            getData(pLoadingMethod, configJSON, true);
+                            getData(configJSON, true);
                         }
                     }, configJSON.refresh * 1000);
                 }
             } else {
-                apex.debug.error({
-                    fct: `${util.featureDetails.name} - initialize`,
-                    msg: "Can't find pRegionID: " + pRegionID,
-                    featureDetails: util.featureDetails
+                utils.logError({
+                    fct: "initialize",
+                    msg: "Can't find pRegionID: " + pRegionID
                 });
             }
-
-            /***********************************************************************
-             **
-             ** function to get data from APEX
-             **
-             ***********************************************************************/
-            function getData(pLoadingMethod, pDefaultConfig, pIsRefresh) {
-                if (pIsRefresh) {
-                    util.loader.start(loaderSel);
-                    asyncAjaxReference += 1;
-                }
-                const submitItems = pDefaultConfig.items2Submit;
-
-                function onSyncError(pData) {
-                    $(containerIDSel).empty();
-                    $(containerIDSel).addClass("bida-container-nodat");
-                    util.errorMessage.show(containerIDSel, pDefaultConfig.errorMessage);
-                    util.loader.stop(loaderSel);
-                    if (pData.responseText) {
-                        apex.debug.error({
-                            fct: `${util.featureDetails.name} - getData`,
-                            msg: pData.responseText,
-                            featureDetails: util.featureDetails
-                        });
-                    }
-                }
-
-                /* call APEX server */
-                apex.server.plugin(
-                    pAjaxID,
-                    {
-                        pageItems: submitItems,
-                        x01: "items"
-                    },
-                    {
-                        success: function (pData) {
-                            drawGridItems(pData, pDefaultConfig);
-                            if (pIsRefresh) {
-                                container.trigger("refreshed");
-                            }
-                        },
-                        error: function (pData) {
-                            onSyncError(pData);
-                            if (pIsRefresh) {
-                                container.trigger("refreshed");
-                            }
-                        },
-                        dataType: "json"
-                    }
-                );
-            }
-
-            /***********************************************************************
-             **
-             ** Used to draw chart columns
-             **
-             ***********************************************************************/
-            function drawGridItems(pAjaxResponse, pDefaultConfig) {
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawGridItems`,
-                    ajaxResponse: pAjaxResponse,
-                    featureDetails: util.featureDetails
+            // ---------------------------------------------------------------------------
+            // Used to draw chart columns
+            // ---------------------------------------------------------------------------
+            const drawGridItems = (pAjaxResponse, pDefaultConfig) => {
+                utils.logInfo({
+                    fct: "drawGridItems",
+                    ajaxResponse: pAjaxResponse
                 });
-
-                /* empty container for new stuff */
-                container.empty();
-
-                const sizer = $("<div></div>").addClass("bida-container-sizer").addClass(regionSizerID).attr("id", regionSizerID);
-                container.append(sizer);
-
-                const resizeObserver = new ResizeObserver(
-                    util.debounce(function () {
-                        if (!document.hidden && sizer.is(":visible")) {
-                            container.trigger("resize");
-                        }
-                    })
-                );
-
-                container.on("resize", function () {
-                    masonryAPI.resizeMasonry();
-                });
-
-                resizeObserver.observe(sizer[0]);
-
-                /* reset all timers */
+                // Stage 1 reconciliation: container and col divs persist across
+                // refreshes — items are updated in place instead of destroyed and
+                // recreated. What container$.empty() used to guarantee is now enforced
+                // explicitly: transient status messages are removed (printDOMMessage
+                // appends without clearing) and surplus col divs are removed when the
+                // payload shrinks (below).
+                container$.children(".dom-info-message").remove();
+                // remove sortable handlers bound by the previous render —
+                // without this every refresh would stack another set of handlers on the
+                // persistent loader element
+                $(loaderSel).off("sortableOn").off("sortableOff");
+                // reset all timers
                 if (timers.outerItemIntervals && timers.outerItemIntervals.length > 0) {
-                    $.each(timers.outerItemIntervals, function (i, d) {
+                    $.each(timers.outerItemIntervals, (i, d) => {
                         clearInterval(d);
                     });
                 }
                 timers.outerItemIntervals = [];
-
                 if (timers.innerItemsIntervals) {
-                    $.each(timers.innerItemsIntervals, function (key, val) {
+                    $.each(timers.innerItemsIntervals, (key, val) => {
                         clearInterval(val);
                     });
                 }
                 timers.innerItemsIntervals = {};
-
                 if (timers.d3Timer && timers.d3Timer.length > 0) {
-                    $.each(timers.d3Timer, function (i, d) {
+                    $.each(timers.d3Timer, (i, d) => {
                         d.stop();
                     });
                 }
                 timers.d3Timer = [];
-
-                /* check data and define grid cols */
+                // check data and define grid cols
                 if (pAjaxResponse.items && pAjaxResponse.items.length > 0) {
-                    container.removeClass("bida-container-nodat");
-
-                    /* for each grid item */
-                    $.each(pAjaxResponse.items, function (idx, ajaxItems) {
+                    container$.removeClass("bida-container-nodat");
+                    // for each grid item
+                    $.each(pAjaxResponse.items, (idx, ajaxItems) => {
                         let itemWidth = pDefaultConfig.colSpan;
                         if (ajaxItems.colSpan) {
                             itemWidth = ajaxItems.colSpan;
                         }
-
-                        /* draw each chart in a col */
-                        drawItemRegion(idx, itemWidth, container, ajaxItems, pDefaultConfig);
+                        // draw each chart in a col
+                        drawItemRegion(idx, itemWidth, container$, ajaxItems, pDefaultConfig);
                     });
-
+                    // reconciliation: remove surplus col divs when the payload has fewer
+                    // items than the previous render — removal fires each element's
+                    // disconnectedCallback (base teardown: timers, observers, visibility)
+                    container$.children(".bida-container-item").each(function (i) {
+                        if (i >= pAjaxResponse.items.length) {
+                            // drop the observer watch first — a removed col would
+                            // otherwise stay observed for the region's lifetime
+                            gridResizeObserver.unobserve(this);
+                            $(this).remove();
+                        }
+                    });
                     if (pDefaultConfig.footprint) {
-                        addCFooter(container);
+                        addCFooter(container$);
                     }
-
-                    masonryAPI.initMasonry();
-
-                    /* add sortable option if set */
-                    let clone;
-
-                    const sortableJSON = {
-                        delay: 50,
-                        zIndex: 10,
-                        items: ".bida-container-item",
-                        grid: [10, 10],
-                        tolerance: "pointer",
-                        start: function (event, ui) {
-                            if (!clone) {
-                                clone = $(ui.item).clone();
-                                $("body").append(clone);
-                            }
-                            $(ui.item).hide();
-                            clone.fadeIn();
-                            clone.css("opacity", "0.5");
-                            clone.css("filter", "grayscale(100%)");
+                    // quantize the new/changed item heights into row spans — the grid
+                    // reflows natively; updateGridRowSpans also restores the scroll
+                    // position, like the async refresh path
+                    updateGridRowSpans();
+                    // drag & drop — NATIVE Pointer-Events engine (js/drag.js,
+                    // since 26.12.15), replacing SortableJS: the engine breaks
+                    // the swap-chase oscillation ("items bounce back and forth")
+                    // by design — commits are evaluated only on real pointer
+                    // movement (commitDistance debounce) and only when the pointer
+                    // penetrated the target's inner zone (penetration hysteresis);
+                    // the dragged item follows the pointer via transform (no reflow
+                    // while in flight), neighbours shift deterministically from the
+                    // grid's auto-placement. The instance persists per region (it
+                    // queries the DOM at drag start — no item caching), and the
+                    // grid reflows natively while dragging
+                    const dragOptions = {
+                        // drag in progress: pause the RO-driven span recomputation
+                        // (gridDragActive) — spans are re-quantized once on end.
+                        // The engine toggles .bida-container--dragging + the ghost
+                        // class itself (pointer-inert children — css/grid.css)
+                        onStart: () => {
+                            gridDragActive = true;
                         },
-                        sort: function (event, ui) {
-                            clone.css("left", ui.offset.left);
-                            clone.css("top", ui.offset.top);
+                        onEnd: () => {
+                            gridDragActive = false;
+                            updateGridRowSpans();
                         },
-                        change: function (event, ui) {
-                            /* reinit masonry */
-                            container.find(".ui-sortable-placeholder").each(function (i, item) {
-                                $(item).css("visibility", "visible");
-                            });
-                            $(ui.item).css("left", ui.position.left);
-                            $(ui.item).css("top", ui.position.top);
-                            masonryAPI.initMasonry();
-                        },
-                        stop: function (event, ui) {
-                            clone.remove();
-                            clone = "";
-                            $(ui.item).show();
-                            masonryAPI.initMasonry();
-                        },
-                        update: function () {
-                            /* trigger event to region with new item order */
+                        onUpdate: () => {
+                            // trigger event to region with new item order —
+                            // payload contract: ":"-joined item-ids (apps/DA bind
+                            // the "sortorder" event)
                             const arr = [];
-                            container.find(".bida-container-item").each(function (i, item) {
+
+                            container$.find(".bida-container-item").each((i, item) => {
                                 const orderID = $(item).attr("item-id");
+
                                 arr.push(orderID);
                             });
-                            apex.debug.info({
-                                fct: `${util.featureDetails.name} - drawGridItems`,
-                                sortInfo: arr,
-                                featureDetails: util.featureDetails
+                            utils.logInfo({
+                                fct: "drawGridItems",
+                                sortInfo: arr
                             });
-                            container.trigger("sortorder", arr.join(":"));
+                            container$.trigger("sortorder", arr.join(":"));
                         }
                     };
-
-                    let sortable;
-                    /* used to set sortable on load or by trigger */
-                    if (pDefaultConfig.isSortable) {
-                        sortable = container.sortable(sortableJSON);
+                    // used to set drag on load or by trigger
+                    if (pDefaultConfig.isSortable && !dragInstance) {
+                        dragInstance = window.RoWe.bida.drag(container$[0], dragOptions);
+                    } else if (!pDefaultConfig.isSortable && dragInstance) {
+                        dragInstance.destroy();
+                        dragInstance = null;
                     }
-
-                    /* enable or disable sort on runtime */
-                    $(loaderSel).on("sortableOn", function () {
-                        apex.debug.info({
-                            fct: `${util.featureDetails.name} - drawGridItems`,
-                            msg: "sortable on by trigger",
-                            featureDetails: util.featureDetails
+                    // re-point the drag control holder at the current render's
+                    // closures — the region API (apex.region(...).enableSort/disableSort)
+                    // delegates through this holder
+                    dragControl.enable = () => {
+                        utils.logInfo({
+                            fct: "drawGridItems",
+                            msg: "sortable on"
                         });
-                        if (!sortable) {
-                            container.sortable(sortableJSON);
+                        if (!dragInstance) {
+                            dragInstance = window.RoWe.bida.drag(container$[0], dragOptions);
                         }
-                        container.sortable("enable");
-                    });
-                    $(loaderSel).on("sortableOff", function () {
-                        apex.debug.info({
-                            fct: `${util.featureDetails.name} - drawGridItems`,
-                            msg: "sortable off by trigger",
-                            featureDetails: util.featureDetails
+                        dragInstance.enable();
+                    };
+                    dragControl.disable = () => {
+                        utils.logInfo({
+                            fct: "drawGridItems",
+                            msg: "sortable off"
                         });
-                        container.sortable("disable");
+                        // guard — the drag engine may never have been initialized
+                        // (isSortable false)
+                        if (dragInstance) {
+                            dragInstance.disable();
+                        }
+                    };
+                    // legacy trigger events — deprecated in favour of the region API;
+                    // the handlers keep working and point at the replacement
+                    $(loaderSel).on("sortableOn", () => {
+                        utils.logWarn({
+                            fct: "drawGridItems",
+                            msg: 'Trigger "sortableOn" is deprecated — use apex.region(...).enableSort() instead'
+                        });
+                        dragControl.enable();
+                    });
+                    $(loaderSel).on("sortableOff", () => {
+                        utils.logWarn({
+                            fct: "drawGridItems",
+                            msg: 'Trigger "sortableOff" is deprecated — use apex.region(...).disableSort() instead'
+                        });
+                        dragControl.disable();
                     });
                 } else {
-                    /* if no data found draw no data message */
-                    container.addClass("bida-container-nodat");
-                    util.noDataMessage.show(container, pDefaultConfig.noDataMessage);
+                    // if no data found draw no data message
+                    container$.addClass("bida-container-nodat");
+                    // reconciliation: an empty payload must reproduce the old empty()
+                    // semantics — remove the col divs and footer of the previous render
+                    container$.children(".bida-container-item").remove();
+                    container$.children(".bida-c-footer").remove();
+                    utils.noDataMessage.show(container$, pDefaultConfig.noDataMessage);
                 }
-
-                util.loader.stop(loaderSel);
-                container.trigger("rendered");
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawGridItems`,
-                    msg: "Material BI Dashboard rendering finished",
-                    featureDetails: util.featureDetails
+                utils.loader.stop(loaderSel);
+                container$.trigger("rendered");
+                utils.logInfo({
+                    fct: "drawGridItems",
+                    msg: "Material BI Dashboard rendering finished"
                 });
-            }
-
-            /***********************************************************************
-             **
-             ** Used to draw one item column
-             **
-             ***********************************************************************/
-            function drawItemRegion(pitemIdx, pItemWidth, pParent, pAjaxItems, pDefaultConfig) {
-                // create new objet of data
-                const thisAjaxItems = util.jsonSaveExtend(null, pAjaxItems),
-                    itemRegionID = pRegionID + "--" + pitemIdx,
+            };
+            // ---------------------------------------------------------------------------
+            // Used to draw one item column
+            // ---------------------------------------------------------------------------
+            const drawItemRegion = (pItemIdx, pItemWidth, pParent, pAjaxItems, pDefaultConfig) => {
+                // create new object of data
+                const thisAjaxItems = utils.jsonSaveExtend(null, pAjaxItems),
+                    itemRegionID = pRegionID + "--" + pItemIdx,
                     itemRegionIDSel = "#" + itemRegionID,
                     // calc item height (currently min height)
                     itemHeight = (pAjaxItems.height || pDefaultConfig.height) - (pAjaxItems.sizeCorrection || pDefaultConfig.sizeCorrection);
-
-                // define new column for rows
-                const col = $("<div></div>");
-                col.attr("id", itemRegionID);
-                col.attr("item-id", pAjaxItems.itemID);
-                col.addClass("bida-container-item");
-                col.addClass(pRegionID + "-item");
-                col.addClass("bida-container-item--width" + pItemWidth);
-                col.css("min-height", itemHeight);
-                col.css("background", pAjaxItems.backColor || pDefaultConfig.backColor);
-                col.css("color", pAjaxItems.color || pDefaultConfig.color);
-                col.css("box-shadow", pAjaxItems.boxShadow || pDefaultConfig.boxShadow);
-
-                // add item id to item div
-                if (util.isDefinedAndNotNull(pAjaxItems.itemID)) {
-                    col.attr("item-id", pAjaxItems.itemID);
-                    col.addClass(pRegionIDRefresh + "--" + pAjaxItems.itemID);
+                // Stage 1 reconciliation: reuse the col div of the previous render — the
+                // web component inside keeps its identity (no lifecycle churn, no layout
+                // jump); create only when missing (first render or item count growth).
+                // Existing col divs are never re-appended: moving a connected custom
+                // element fires disconnected/connected reactions and would tear the
+                // element down (DOM order therefore follows the previous render).
+                let col$ = $(itemRegionIDSel);
+                const isNewCol = col$.length === 0;
+                if (isNewCol) {
+                    col$ = $("<div></div>").attr("id", itemRegionID);
                 }
-
-                col.addClass(pAjaxItems.itemClasses || pDefaultConfig.itemClasses);
-
-                pParent.append(col);
-
-                /* pre pare col content and draw items itself */
-                prepareItemContent(pitemIdx, itemHeight, itemRegionIDSel, thisAjaxItems, pDefaultConfig);
-
-                const isAsync = setObjectParameter(pAjaxItems.isAsync, false, true);
-                /* Used to set a refresh of the item */
-                if (pLoadingMethod === "A" && isAsync) {
-                    $(col).on("itemrefresh", function () {
-                        /* clear item data to set loading of data */
-                        pAjaxItems.itemData = null;
-                        prepareItemContent(pitemIdx, itemHeight, itemRegionIDSel, pAjaxItems, pDefaultConfig, true);
+                // update the col chrome — dynamic classes (width, itemID, itemClasses)
+                // are replaced, not accumulated, so a reused col mirrors a fresh one
+                const dynamicClasses = ["bida-container-item--width" + pItemWidth];
+                if (utils.isDefinedAndNotNull(pAjaxItems.itemID)) {
+                    dynamicClasses.push(pRegionIDRefresh + "--" + pAjaxItems.itemID);
+                }
+                const extraClasses = pAjaxItems.itemClasses || pDefaultConfig.itemClasses;
+                if (extraClasses) {
+                    $.each(String(extraClasses).trim().split(/\s+/), (i, cls) => {
+                        if (cls) {
+                            dynamicClasses.push(cls);
+                        }
                     });
+                }
+                const prevDynamicClasses = col$.data("bidaDynamicClasses");
+                if (prevDynamicClasses) {
+                    col$.removeClass(prevDynamicClasses);
+                }
+                col$
+                    .addClass("bida-container-item")
+                    .addClass(pRegionID + "-item")
+                    .addClass(dynamicClasses.join(" "))
+                    .css("min-height", itemHeight)
+                    .css("background-color", pAjaxItems.backColor || pDefaultConfig.backColor)
+                    .css("color", pAjaxItems.color || pDefaultConfig.color)
+                    .css("box-shadow", pAjaxItems.boxShadow || pDefaultConfig.boxShadow)
+                    .attr("item-id", pAjaxItems.itemID);
+                col$.data("bidaDynamicClasses", dynamicClasses.join(" "));
+                // sortable items stay focusable — the region focus() lands on the
+                // first [tabindex] child; the native drag engine (js/drag.js) is
+                // pointer-only (no keyboard reordering)
+                if (pDefaultConfig.isSortable) {
+                    col$.attr("tabindex", 0);
+                } else {
+                    col$.removeAttr("tabindex");
+                }
+                if (isNewCol) {
+                    pParent.append(col$);
+                    // watch the new col for content growth (row-span updates)
+                    gridResizeObserver.observe(col$[0]);
+                }
+                // prepare col content and draw items itself
+                prepareItemContent(pItemIdx, itemHeight, itemRegionIDSel, thisAjaxItems, pDefaultConfig);
+                const isAsync = setObjectParameter(pAjaxItems.isAsync, false, true);
 
+                // Used to set a refresh of the item
+                // off first — a reused col div would otherwise stack another handler
+                // on every region refresh (a fresh div never had one)
+                col$.off("itemrefresh");
+                if (pLoadingMethod === "A" && isAsync) {
+                    col$.on("itemrefresh", () => {
+                        // clear item data to set loading of data
+                        pAjaxItems.itemData = null;
+                        prepareItemContent(pItemIdx, itemHeight, itemRegionIDSel, pAjaxItems, pDefaultConfig, true);
+                    });
                     if (pAjaxItems.refresh > 0) {
-                        const itemTimer = setInterval(function () {
+                        const itemTimer = setInterval(() => {
                             if ($(itemRegionIDSel).length === 0) {
                                 clearInterval(itemTimer);
                             } else {
-                                /* clear item data to set loading of data */
+                                // clear item data to set loading of data
                                 pAjaxItems.itemData = null;
-                                prepareItemContent(pitemIdx, itemHeight, itemRegionIDSel, pAjaxItems, pDefaultConfig, true);
+                                prepareItemContent(pItemIdx, itemHeight, itemRegionIDSel, pAjaxItems, pDefaultConfig, true);
                             }
                         }, pAjaxItems.refresh * 1000);
-
                         timers.outerItemIntervals.push(itemTimer);
                     }
                 }
-            }
-
-            /***********************************************************************
-             **
-             ** Used to handle loading method, draw title and handle region height
-             **
-             ***********************************************************************/
-            function prepareItemContent(pitemIdx, pItemHeight, pItemSel, pAjaxItems, pDefaultConfig, pIsRefresh) {
-                const div = $(pItemSel),
+            };
+            // ---------------------------------------------------------------------------
+            // Used to handle loading method, draw title and handle region height
+            // ---------------------------------------------------------------------------
+            const prepareItemContent = (pItemIdx, pItemHeight, pItemSel, pAjaxItems, pDefaultConfig, pIsRefresh) => {
+                const div$ = $(pItemSel),
                     loaderWaitTime = 100;
-
                 let itemHeight = pItemHeight;
-
-                function addLoader() {
-                    /* workaround to fix wrong loader position*/
-                    setTimeout(function () {
-                        util.loader.start(pItemSel);
+                const addLoader = () => {
+                    // workaround to fix wrong loader position
+                    setTimeout(() => {
+                        utils.loader.start(pItemSel);
                     }, loaderWaitTime);
-                }
-
-                function stopLoader() {
-                    util.loader.stop(pItemSel);
-                    /* workaround if ajax is faster then wait of loader to fix wrong loader position */
-                    setTimeout(function () {
-                        util.loader.stop(pItemSel);
+                };
+                const stopLoader = () => {
+                    utils.loader.stop(pItemSel);
+                    // workaround if ajax is faster then wait of loader to fix wrong loader position
+                    setTimeout(() => {
+                        utils.loader.stop(pItemSel);
                     }, loaderWaitTime);
-                }
-
+                };
                 const isAsync = setObjectParameter(pAjaxItems.isAsync, false, true);
-                /* if item data is empty and async mode is on then load data async for the item */
+                // if item data is empty and async mode is on then load data async for the item
                 if (pIsRefresh || (pLoadingMethod === "A" && isAsync)) {
-                    if (util.isDefinedAndNotNull(pAjaxItems.itemID)) {
+                    if (utils.isDefinedAndNotNull(pAjaxItems.itemID)) {
                         const submitItems = pDefaultConfig.items2Submit;
-
-                        /* what todo when asnyc data load is successful */
-                        const onAsyncSuccess = function (pAsyncAjaxItems) {
-                            /* merge sync json data with async json data if something is missing */
-                            const newAsyncAjaxItems = util.jsonSaveExtend(pAjaxItems, pAsyncAjaxItems);
-                            /* clear the item maybe this clear should be replaced with update */
-                            div.empty();
-
-                            /* add item id to item div */
-                            if (util.isDefinedAndNotNull(newAsyncAjaxItems.itemID)) {
-                                div.attr("item-id", newAsyncAjaxItems.itemID);
+                        // what to do when async data load is successful
+                        const onAsyncSuccess = (pAsyncAjaxItems) => {
+                            // merge sync json data with async json data if something is missing
+                            const newAsyncAjaxItems = utils.jsonSaveExtend(pAjaxItems, pAsyncAjaxItems);
+                            // Stage 1 reconciliation: no div$.empty() here — the col div
+                            // (and its web component) persists; drawItemRegionContent
+                            // type-checks and the adapters update the existing element
+                            // in place instead of destroying and recreating it
+                            // add item id to item div
+                            if (utils.isDefinedAndNotNull(newAsyncAjaxItems.itemID)) {
+                                div$.attr("item-id", newAsyncAjaxItems.itemID);
                             }
-
-                            /* set region height if height has changed */
-                            itemHeight = (newAsyncAjaxItems.height || pDefaultConfig.height) - (pAjaxItems.sizeCorrection || pDefaultConfig.sizeCorrection);
-
-                            /* draw region content */
-                            div.css("min-height", itemHeight);
-                            drawItemRegionContent(pitemIdx, pItemSel, itemHeight, newAsyncAjaxItems, pDefaultConfig);
-
+                            // set region height if height has changed
+                            itemHeight = (newAsyncAjaxItems.height || pDefaultConfig.height) - (newAsyncAjaxItems.sizeCorrection || pDefaultConfig.sizeCorrection);
+                            // draw region content
+                            div$.css("min-height", itemHeight);
+                            drawItemRegionContent(pItemIdx, pItemSel, itemHeight, newAsyncAjaxItems, pDefaultConfig);
                             stopLoader();
-
-                            /* update masonry if layout changed */
-                            masonryAPI.resizeMasonry();
+                            // update grid row spans if layout changed
+                            updateGridRowSpans();
                         };
-
-                        /* what todo when async data load has error */
-                        const onAsyncError = function (pData) {
-                            div.empty();
-                            if (pData.status && pData.status === 404) {
-                                util.noDataMessage.show(pItemSel, pDefaultConfig.noDataMessage);
+                        // what to do when async data load has an error
+                        const onAsyncError = (pJqXHR, pTextStatus) => {
+                            // navigation-abort guard: an aborted request (browser
+                            // navigating away) is not a genuine failure — suppress
+                            // the item error/no-data message (foundation helper)
+                            if (utils.isNavigationAbort(pJqXHR, pTextStatus)) {
+                                utils.logInfo({
+                                    fct: "prepareItemContent",
+                                    msg: "AJAX request canceled due to page navigation — error display suppressed"
+                                });
+                                return;
+                            }
+                            if (pJqXHR.status === 404) {
+                                showItemNoDataMessage(pItemSel, pDefaultConfig.noDataMessage);
                             } else {
-                                util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                                apex.debug.error({
-                                    msg: "Error occured in PL/SQL Block for async Loading of Data",
-                                    data: pData,
-                                    featureDetails: util.featureDetails
+                                showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                                utils.logError({
+                                    fct: "prepareItemContent",
+                                    msg: "Error occurred in PL/SQL Block for async Loading of Data",
+                                    data: pJqXHR
                                 });
                             }
-
                             stopLoader();
-
-                            /* update masonry if layout changed */
-                            masonryAPI.resizeMasonry();
+                            // update grid row spans if layout changed
+                            updateGridRowSpans();
                         };
-
                         addLoader();
-
                         apex.server.plugin(
                             pAjaxID,
                             {
@@ -1320,3290 +1013,1161 @@ const apexBIDashBoard = function (apex, $, DOMPurify, Masonry, pell) {
                                 x04: asyncAjaxReference
                             },
                             {
-                                success: function (pData, pMethod, pRequest) {
-                                    apex.debug.info({
-                                        fct: `${util.featureDetails.name} - prepareItemContent`,
+                                success: (pData, pMethod, pRequest) => {
+                                    utils.logInfo({
+                                        fct: "prepareItemContent",
                                         asyncAjaxReference: asyncAjaxReference,
-                                        pData: pData,
-                                        featureDetails: util.featureDetails
+                                        pData: pData
                                     });
-
                                     if (parseInt(pRequest.getResponseHeader("ajax-reference"), 10) === asyncAjaxReference) {
                                         onAsyncSuccess(pData);
                                     } else {
-                                        apex.debug.info({
-                                            fct: `${util.featureDetails.name} - prepareItemContent`,
+                                        utils.logInfo({
+                                            fct: "prepareItemContent",
                                             msg: "Expired Async AJAX Call returned.",
-                                            pData: pData,
-                                            featureDetails: util.featureDetails
+                                            pData: pData
                                         });
                                     }
                                 },
-                                error: function (pData) {
-                                    onAsyncError(pData);
+                                error: (pJqXHR, pTextStatus) => {
+                                    onAsyncError(pJqXHR, pTextStatus);
                                 },
                                 dataType: "json"
                             }
                         );
                     } else {
-                        div.empty();
-                        util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                        apex.debug.error({
-                            fct: `${util.featureDetails.name} - prepareItemContent`,
-                            msg: "itemID missing in JSON for async load!",
-                            featureDetails: util.featureDetails
+                        showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                        utils.logError({
+                            fct: "prepareItemContent",
+                            msg: "itemID missing in JSON for async load!"
                         });
                     }
                 } else {
-                    /* draw content for sync items */
-                    drawItemRegionContent(pitemIdx, pItemSel, itemHeight, pAjaxItems, pDefaultConfig);
-
-                    /* update masonry if layout changed */
-                    masonryAPI.resizeMasonry();
+                    // draw content for sync items
+                    drawItemRegionContent(pItemIdx, pItemSel, itemHeight, pAjaxItems, pDefaultConfig);
+                    // update grid row spans if layout changed
+                    updateGridRowSpans();
                 }
-            }
-
-            /***********************************************************************
-             **
-             ** Used to subtexts
-             **
-             ***********************************************************************/
-            function drawSubText(pPosition, pParent, pText, pDefaultConfig, pIsSafeItem) {
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawSubText`,
-                    pPosition: pPosition,
-                    pParent: pParent,
-                    pText: pText,
-                    pDefaultConfig: pDefaultConfig,
-                    pIsSafeItem: pIsSafeItem,
-                    featureDetails: util.featureDetails
-                });
-
-                const subtextClass = "bida-item-subtext-" + pPosition,
-                    subtextExists = $(pParent).find("." + subtextClass);
-
-                let subtext = $("<div></div>");
-
-                if (subtextExists[0]) {
-                    subtext = subtextExists;
-                }
-
-                subtext.addClass(subtextClass);
-
-                const subtextText = $("<span></span>");
-                subtextText.addClass("bida-item-subtext-text");
-                subtextText.addClass("bida-item-subtext-text-" + pPosition);
-                subtextText.addClass("truncate-text");
-
-                const subtextContent = escapeOrSanitizeHTML(pText, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                subtextText.html(subtextContent);
-                subtext.html(subtextText);
-                subtext.attr("title", subtextText.text());
-
-                $(pParent).append(subtext);
-            }
-
-            /***********************************************************************
-             **
-             ** Used to draw col region title
-             **
-             ***********************************************************************/
-            function drawItemTitle(pParent, pText, pBackColor, pColor, pIcon, pIconColor, pDefaultConfig, pIsSafeItem) {
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawItemTitle`,
-                    pText: pText,
-                    pBackColor: pBackColor,
-                    pColor: pColor,
-                    pParent: pParent,
-                    pIcon: pIcon,
-                    pIconColor: pIconColor,
-                    pDefaultConfig: pDefaultConfig,
-                    pIsSafeItem: pIsSafeItem,
-                    featureDetails: util.featureDetails
-                });
-
-                const titleClass = "bida-item-title",
-                    titleExists = $(pParent).find("." + titleClass);
-                let title = $("<div></div>");
-
-                if (titleExists[0]) {
-                    title = titleExists;
-                }
-
-                title.addClass(titleClass);
-                title.css("background", pBackColor || pDefaultConfig.title.backColor);
-                title.css("color", pColor || pDefaultConfig.title.color);
-
-                const titleText = $("<span></span>");
-                titleText.addClass("bida-item-title-text");
-                titleText.addClass("truncate-text");
-
-                const titleContent = escapeOrSanitizeHTML(pText, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                titleText.html(titleContent);
-                titleText.attr("title", titleText.text());
-                title.html(titleText);
-
-                /* add title icon */
-                const icon = pIcon || pDefaultConfig.title.icon,
-                    iconColor = pIconColor || pDefaultConfig.title.iconColor;
-                if (util.isDefinedAndNotNull(icon)) {
-                    const faSrcString = "fa-",
-                        titleIcon = $("<i></i>");
-                    if (icon.substr(0, faSrcString.length) === faSrcString) {
-                        titleIcon.addClass("fa");
-                        titleIcon.addClass(icon);
-                        titleIcon.css("color", iconColor);
-                    } else {
-                        titleIcon.css("background-image", "url(" + icon + ")");
-                    }
-
-                    titleIcon.addClass("bida-item-title-icon");
-                    titleText.prepend(titleIcon);
-                }
-
-                $(pParent).prepend(title);
-            }
-
-            /***********************************************************************
-             **
-             ** used to get rest height of item without e.g. title
-             **
-             ***********************************************************************/
-            function getRestHeight(pItemSel, pItemHeight) {
-                let ret = pItemHeight;
-
-                $(pItemSel)
-                    .children(".bida-item-title")
-                    .each(function () {
-                        ret = Math.floor(ret - $(this).height()) - 1;
-                    });
-
-                $(pItemSel)
-                    .children(".bida-item-subtext-1")
-                    .each(function () {
-                        ret = Math.floor(ret - $(this).height()) - 1;
-                    });
-
-                $(pItemSel)
-                    .children(".bida-item-subtext-2")
-                    .each(function () {
-                        ret = Math.floor(ret - $(this).height()) - 1;
-                    });
-
-                return ret;
-            }
-
-            /***********************************************************************
-             **
-             ** Used to draw one item column content
-             **
-             ***********************************************************************/
-            function drawItemRegionContent(pitemIdx, pItemSel, pItemHeight, pAjaxItems, pDefaultConfig) {
-                const div = $(pItemSel),
-                    faSrcString = "fa-";
-
+            };
+            // ---------------------------------------------------------------------------
+            // Mirror the payload's frame fields onto the element's frame
+            // attributes — set-or-remove: a dropped payload key removes the
+            // attribute and the element drops the frame node (reconciliation:
+            // the payload is the single source of truth). The engine resolves
+            // the value precedence (item -> region -> std defaults) and runs
+            // every HTML-bearing field through the escape/sanitize gate BEFORE
+            // the attribute is set — the element renders as-is. The element
+            // owns the frame now (BidaItemElement._renderItemFrame); this is
+            // the engine half of that contract.
+            // ---------------------------------------------------------------------------
+            const applyItemFrameAttributes = (pItemElement, pAjaxItems, pDefaultConfig, pIsSafeItem) => {
+                // title — HTML-bearing, gated; colors/icon resolve item -> region
+                const titleContent = utils.isDefinedAndNotNull(pAjaxItems.title)
+                    ? escapeOrSanitizeHTML(pAjaxItems.title, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape)
+                    : undefined;
+                setItemFrameAttribute(pItemElement, "item-title", titleContent);
+                setItemFrameAttribute(pItemElement, "item-title-back-color", pAjaxItems.titleBackColor || pDefaultConfig.title.backColor);
+                setItemFrameAttribute(pItemElement, "item-title-color", pAjaxItems.titleColor || pDefaultConfig.title.color);
+                setItemFrameAttribute(pItemElement, "item-title-icon", pAjaxItems.titleIcon || pDefaultConfig.title.icon);
+                setItemFrameAttribute(pItemElement, "item-title-icon-color", pAjaxItems.titleIconColor || pDefaultConfig.title.iconColor);
+                // subtexts — HTML-bearing, gated
+                setItemFrameAttribute(pItemElement, "item-subtext-1", utils.isDefinedAndNotNull(pAjaxItems.subText1)
+                    ? escapeOrSanitizeHTML(pAjaxItems.subText1, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape)
+                    : undefined);
+                setItemFrameAttribute(pItemElement, "item-subtext-2", utils.isDefinedAndNotNull(pAjaxItems.subText2)
+                    ? escapeOrSanitizeHTML(pAjaxItems.subText2, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape)
+                    : undefined);
+                // options link (bottom) — the href is a plain URL (NOT HTML-gated);
+                // the href drives the whole link group: no href -> every attribute
+                // of the group is removed so no stale icon/color survives a dropped
+                // config (the harness "Toggle item chrome" exercises this)
+                const optionsLinkHref = pAjaxItems.optionsLink;
+                setItemFrameAttribute(pItemElement, "item-options-link", optionsLinkHref);
+                setItemFrameAttribute(pItemElement, "item-options-link-back-color", utils.isDefinedAndNotNull(optionsLinkHref)
+                    ? (pAjaxItems.optionsLinkBackColor || pDefaultConfig.optionsLink.backColor)
+                    : undefined);
+                setItemFrameAttribute(pItemElement, "item-options-link-color", utils.isDefinedAndNotNull(optionsLinkHref)
+                    ? (pAjaxItems.optionsLinkColor || pDefaultConfig.optionsLink.color)
+                    : undefined);
+                setItemFrameAttribute(pItemElement, "item-options-link-icon", utils.isDefinedAndNotNull(optionsLinkHref)
+                    ? (pAjaxItems.optionsLinkIcon || pDefaultConfig.optionsLink.icon)
+                    : undefined);
+                // options link (top) — same group semantics
+                const optionsLinkTopHref = pAjaxItems.optionsLinkTop;
+                setItemFrameAttribute(pItemElement, "item-options-link-top", optionsLinkTopHref);
+                setItemFrameAttribute(pItemElement, "item-options-link-top-back-color", utils.isDefinedAndNotNull(optionsLinkTopHref)
+                    ? (pAjaxItems.optionsLinkTopBackColor || pDefaultConfig.optionsLinkTop.backColor)
+                    : undefined);
+                setItemFrameAttribute(pItemElement, "item-options-link-top-color", utils.isDefinedAndNotNull(optionsLinkTopHref)
+                    ? (pAjaxItems.optionsLinkTopColor || pDefaultConfig.optionsLinkTop.color)
+                    : undefined);
+                setItemFrameAttribute(pItemElement, "item-options-link-top-icon", utils.isDefinedAndNotNull(optionsLinkTopHref)
+                    ? (pAjaxItems.optionsLinkTopIcon || pDefaultConfig.optionsLinkTop.icon)
+                    : undefined);
+            };
+            // ---------------------------------------------------------------------------
+            // Used to draw one item column content
+            // ---------------------------------------------------------------------------
+            const drawItemRegionContent = (pItemIdx, pItemSel, pItemHeight, pAjaxItems, pDefaultConfig) => {
+                const div$ = $(pItemSel);
                 let itemConfig;
-
                 if (pAjaxItems.itemConfig) {
                     itemConfig = pAjaxItems.itemConfig;
                 } else {
                     itemConfig = {};
                 }
-
-                /* add options link if avail */
-                if (util.isDefinedAndNotNull(pAjaxItems.optionsLink)) {
-                    const optionsLink = $("<a></a>");
-                    optionsLink.addClass("bida-item-options-link");
-                    optionsLink.attr("href", pAjaxItems.optionsLink);
-                    optionsLink.css("background-color", pAjaxItems.optionsLinkBackColor || pDefaultConfig.optionsLink.backColor);
-
-                    const optionsIcon = pAjaxItems.optionsLinkIcon || pDefaultConfig.optionsLink.icon,
-                        optionsLinkIcon = $("<i></i>");
-
-                    /* check if it should be an icon or a background image */
-                    if (util.isDefinedAndNotNull(optionsIcon) && optionsIcon.substr(0, faSrcString.length) === faSrcString) {
-                        optionsLinkIcon.addClass("fa");
-                        optionsLinkIcon.addClass(optionsIcon);
-                        optionsLinkIcon.css("color", pAjaxItems.optionsLinkColor || pDefaultConfig.optionsLink.color);
-                    } else {
-                        optionsLinkIcon.css("background-image", "url(" + optionsIcon + ")");
-                    }
-
-                    optionsLinkIcon.addClass("bida-item-options-link-icon");
-                    optionsLink.append(optionsLinkIcon);
-                    div.append(optionsLink);
-                }
-
-                if (util.isDefinedAndNotNull(pAjaxItems.optionsLinkTop)) {
-                    const optionsLinkTop = $("<a></a>");
-                    optionsLinkTop.addClass("bida-item-options-link-top");
-                    optionsLinkTop.attr("href", pAjaxItems.optionsLinkTop);
-                    optionsLinkTop.css("background-color", pAjaxItems.optionsLinkTopBackColor || pDefaultConfig.optionsLinkTop.backColor);
-
-                    const optionsIcon = pAjaxItems.optionsLinkTopIcon || pDefaultConfig.optionsLinkTop.icon,
-                        optionsLinkTopIcon = $("<i></i>");
-
-                    /* check if it should be an icon or a background image */
-                    if (util.isDefinedAndNotNull(optionsIcon) && optionsIcon.substr(0, faSrcString.length) === faSrcString) {
-                        optionsLinkTopIcon.addClass("fa");
-                        optionsLinkTopIcon.addClass(optionsIcon);
-                        optionsLinkTopIcon.css("color", pAjaxItems.optionsLinkTopColor || pDefaultConfig.optionsLinkTop.color);
-                    } else {
-                        optionsLinkTopIcon.css("background-image", "url(" + optionsIcon + ")");
-                    }
-
-                    optionsLinkTopIcon.addClass("bida-item-options-link-icon");
-                    optionsLinkTop.append(optionsLinkTopIcon);
-                    div.append(optionsLinkTop);
-                }
-
                 const marked = setObjectParameter(pAjaxItems.isMarked, false, true);
-                div.removeClass("bida-container-item-marked");
+                div$.removeClass("bida-container-item-marked");
                 if (marked) {
-                    div.addClass("bida-container-item-marked");
+                    div$.addClass("bida-container-item-marked");
                 }
-
-                /* check item typ and call subfunctions that draw item types */
-                if (util.isDefinedAndNotNull(pAjaxItems.itemType)) {
+                // ---------------------------------------------------------------------------
+                // Stage 1 reconciliation: col divs persist across refreshes, so the
+                // item state must mirror the payload instead of being wiped by
+                // container$.empty():
+                // - the item type changed (or appeared/disappeared) → remove the
+                //   old item element from the col div, this render draws a fresh
+                //   one ("check if the type still matches: update in place,
+                //   otherwise replace") — the element owns frame + content, so a
+                //   type change rebuilds both
+                // - the element-internal error/no-data state is cleared (the
+                //   branches below re-derive it from the payload)
+                // ---------------------------------------------------------------------------
+                const nextType = utils.isDefinedAndNotNull(pAjaxItems.itemType) ? String(pAjaxItems.itemType) : null;
+                if (div$.attr("data-bida-item-type") !== nextType) {
+                    const oldItemElement = findItemElement(div$);
+                    if (oldItemElement) {
+                        oldItemElement.remove();
+                    }
+                    if (nextType) {
+                        div$.attr("data-bida-item-type", nextType);
+                    } else {
+                        div$.removeAttr("data-bida-item-type");
+                    }
+                }
+                // check item type and call subfunctions that draw item types
+                if (utils.isDefinedAndNotNull(pAjaxItems.itemType)) {
                     let oversize = false;
-                    if (util.isDefinedAndNotNull(pAjaxItems.oversize)) {
+                    if (utils.isDefinedAndNotNull(pAjaxItems.oversize)) {
                         oversize = setObjectParameter(pAjaxItems.oversize, false, true);
                     }
-
                     let isSafeItem = false;
-                    if (util.isDefinedAndNotNull(pAjaxItems.noSanitize)) {
+                    if (utils.isDefinedAndNotNull(pAjaxItems.noSanitize)) {
                         isSafeItem = setObjectParameter(pAjaxItems.noSanitize, false, true);
                     }
-
-                    let itemHeight = pItemHeight;
-
-                    /* set title */
-                    if (util.isDefinedAndNotNull(pAjaxItems.title)) {
-                        drawItemTitle(
-                            pItemSel,
-                            pAjaxItems.title,
-                            pAjaxItems.titleBackColor,
-                            pAjaxItems.titleColor,
-                            pAjaxItems.titleIcon,
-                            pAjaxItems.titleIconColor,
-                            pDefaultConfig,
-                            isSafeItem
-                        );
+                    // clear the element-internal error/no-data state from the previous
+                    // render — the branches below re-derive it from the payload; this must
+                    // happen BEFORE the type switch (the error branches set a fresh flag
+                    // during the switch, clearing afterwards would wipe the new state).
+                    // The engine does not draw the frame anymore — the element owns it
+                    // (BidaItemElement._renderItemFrame); the frame attributes are applied
+                    // after the switch, once the element exists
+                    const existingItemElement = findItemElement(pItemSel);
+                    if (existingItemElement) {
+                        existingItemElement.clearStateMessage();
                     }
-
-                    /* add item subtexts */
-                    if (util.isDefinedAndNotNull(pAjaxItems.subText1)) {
-                        drawSubText(1, pItemSel, pAjaxItems.subText1, pDefaultConfig, isSafeItem);
-                    }
-
-                    if (util.isDefinedAndNotNull(pAjaxItems.subText2)) {
-                        drawSubText(2, pItemSel, pAjaxItems.subText2, pDefaultConfig, isSafeItem);
-                    }
-
-                    itemHeight = getRestHeight(pItemSel, pItemHeight);
-
-                    /* when itemData is not set then no data found */
-                    if (util.isDefinedAndNotNull(pAjaxItems.itemData) || pAjaxItems.itemType === "calendar" || pAjaxItems.itemType === "note" || pAjaxItems.itemType === "clock") {
-                        apex.debug.info({
-                            fct: `${util.featureDetails.name} - drawItemRegionContent`,
-                            msg: "Render Item " + pAjaxItems.itemType + "(" + pAjaxItems.title + ")",
-                            featureDetails: util.featureDetails
+                    // the engine passes the FULL height (height - sizeCorrection) as the
+                    // element's item-height; the element subtracts its own frame nodes
+                    // (BidaItemElement._contentHeight) — the legacy getInnerHeight
+                    // arithmetic lives there now
+                    // when itemData is not set then no data found
+                    if (utils.isDefinedAndNotNull(pAjaxItems.itemData) || pAjaxItems.itemType === "calendar" || pAjaxItems.itemType === "note" || pAjaxItems.itemType === "clock") {
+                        utils.logInfo({
+                            fct: "drawItemRegionContent",
+                            msg: "Render Item " + pAjaxItems.itemType + "(" + pAjaxItems.title + ")"
                         });
-
-                        /* check for item type and call handlers for this type */
+                        // check for item type and call handlers for this type
                         switch (pAjaxItems.itemType) {
                             case "chart":
-                                if ($.inArray("charts", pDefaultConfig.features) > -1) {
-                                    /* prepare chartData maybe make a different function for this */
-                                    if (pAjaxItems.itemData) {
-                                        drawChart(pItemSel, itemHeight, itemConfig, pAjaxItems.itemData, pDefaultConfig, isSafeItem);
-                                    } else {
-                                        util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                                        apex.debug.error({
-                                            fct: `${util.featureDetails.name} - drawItemRegionContent`,
-                                            msg: "itemData is missing in JSON",
-                                            featureDetails: util.featureDetails
-                                        });
-                                    }
+                                // prepare chartData maybe make a different function for this
+                                if (pAjaxItems.itemData) {
+                                    drawChart(pItemSel, pItemHeight, itemConfig, pAjaxItems.itemData, pDefaultConfig, isSafeItem);
                                 } else {
-                                    util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                                    apex.debug.info({
-                                        fct: `${util.featureDetails.name} - drawItemRegionContent`,
-                                        msg: "Feature - Charts is not activated.",
-                                        featureDetails: util.featureDetails
+                                    showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                                    utils.logError({
+                                        fct: "drawItemRegionContent",
+                                        msg: "itemData is missing in JSON"
                                     });
                                 }
                                 break;
                             case "calendarheatmap":
-                                if ($.inArray("calendarheatmap", pDefaultConfig.features) > -1) {
-                                    // prepare chartData maybe make a different function for this
-                                    if (pAjaxItems.itemData) {
-                                        drawCalendarHeatmap(pItemSel, itemHeight, itemConfig, pAjaxItems.itemData, pDefaultConfig, isSafeItem);
-                                    } else {
-                                        util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                                        apex.debug.error({
-                                            fct: `${util.featureDetails.name} - drawItemRegionContent`,
-                                            msg: "itemData is missing in JSON",
-                                            featureDetails: util.featureDetails
-                                        });
-                                    }
+                                // prepare chartData maybe make a different function for this
+                                if (pAjaxItems.itemData) {
+                                    drawCalendarHeatmap(pItemSel, pItemHeight, itemConfig, pAjaxItems.itemData, pDefaultConfig, isSafeItem);
                                 } else {
-                                    util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                                    apex.debug.info({
-                                        fct: `${util.featureDetails.name} - drawItemRegionContent`,
-                                        msg: "Feature - Calendar Heatmap is not activated.",
-                                        featureDetails: util.featureDetails
+                                    showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                                    utils.logError({
+                                        fct: "drawItemRegionContent",
+                                        msg: "itemData is missing in JSON"
                                     });
                                 }
                                 break;
                             case "html":
-                                drawHTML(pItemSel, itemHeight, pAjaxItems.itemData, pAjaxItems.itemID, pDefaultConfig, oversize, isSafeItem);
+                                drawHTML(pItemSel, pItemHeight, pAjaxItems.itemData, pAjaxItems.itemID, pDefaultConfig, oversize, isSafeItem);
                                 break;
                             case "card":
-                                drawCard(pitemIdx, itemHeight, pItemSel, pAjaxItems.itemData, pDefaultConfig, oversize, isSafeItem);
+                                drawCard(pItemIdx, pItemHeight, pItemSel, pAjaxItems.itemData, pDefaultConfig, oversize, isSafeItem);
                                 break;
                             case "badge":
-                                drawBadges(pitemIdx, itemHeight, pItemSel, pAjaxItems.itemData, pDefaultConfig, isSafeItem);
+                                drawBadges(pItemIdx, pItemHeight, pItemSel, pAjaxItems.itemData, pDefaultConfig, isSafeItem);
                                 break;
                             case "list":
-                                drawList(pItemSel, itemHeight, pAjaxItems.itemData, pDefaultConfig, oversize, isSafeItem);
+                                drawList(pItemSel, pItemHeight, pAjaxItems.itemData, pDefaultConfig, oversize, isSafeItem);
                                 break;
                             case "table":
-                                if ($.inArray("table", pDefaultConfig.features) > -1) {
-                                    drawTable(pItemSel, itemHeight, pAjaxItems.itemData, pDefaultConfig, oversize, isSafeItem);
-                                } else {
-                                    util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                                    apex.debug.error({
-                                        fct: `${util.featureDetails.name} - drawItemRegionContent`,
-                                        msg: "Feature - Tables is not activaed.",
-                                        featureDetails: util.featureDetails
-                                    });
-                                }
+                                drawTable(pItemSel, pItemHeight, pAjaxItems.itemData, pDefaultConfig, oversize, isSafeItem);
                                 break;
                             case "map":
-                                if ($.inArray("map", pDefaultConfig.features) > -1) {
-                                    drawD3Map(pItemSel, itemHeight, pAjaxItems.itemData, itemConfig, pDefaultConfig, isSafeItem);
-                                } else {
-                                    util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                                    apex.debug.error({
-                                        fct: `${util.featureDetails.name} - drawItemRegionContent`,
-                                        msg: "Feature - Maps is not activaed.",
-                                        featureDetails: util.featureDetails
-                                    });
-                                }
+                                drawD3Map(pItemSel, pItemHeight, pAjaxItems.itemData, itemConfig, pDefaultConfig, isSafeItem);
                                 break;
                             case "clock":
-                                if ($.inArray("clock", pDefaultConfig.features) > -1) {
-                                    drawClock(pItemSel, itemHeight, pAjaxItems.itemData, itemConfig, pDefaultConfig);
-                                } else {
-                                    util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                                    apex.debug.error({
-                                        fct: `${util.featureDetails.name} - drawItemRegionContent`,
-                                        msg: "Feature - Analogue Clocks is not activaed.",
-                                        featureDetails: util.featureDetails
-                                    });
-                                }
+                                drawClock(pItemSel, pItemHeight, pAjaxItems.itemData, itemConfig, pDefaultConfig);
                                 break;
                             case "calendar":
-                                if ($.inArray("calendar", pDefaultConfig.features) > -1) {
-                                    drawCalendar(pItemSel, itemHeight, pAjaxItems.itemData, itemConfig, pDefaultConfig, oversize, isSafeItem);
-                                } else {
-                                    util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                                    apex.debug.error({
-                                        fct: `${util.featureDetails.name} - drawItemRegionContent`,
-                                        msg: "Feature - Calendar is not activaed.",
-                                        featureDetails: util.featureDetails
-                                    });
-                                }
+                                drawCalendar(pItemSel, pItemHeight, pAjaxItems.itemData, itemConfig, pDefaultConfig, oversize, isSafeItem);
                                 break;
                             case "note":
-                                if ($.inArray("note", pDefaultConfig.features) > -1) {
-                                    drawNoteEditor(pAjaxItems.itemID, pItemSel, itemHeight, pAjaxItems.itemData, itemConfig, pDefaultConfig, oversize, isSafeItem);
+                                if ($.inArray("note", pDefaultConfig.features || []) > -1) {
+                                    drawNoteEditor(pAjaxItems.itemID, pItemSel, pItemHeight, pAjaxItems.itemData, pDefaultConfig, isSafeItem);
                                 } else {
-                                    util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                                    apex.debug.error({
-                                        fct: `${util.featureDetails.name} - drawItemRegionContent`,
-                                        msg: "Feature - Editor is not activaed.",
-                                        featureDetails: util.featureDetails
+                                    showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                                    utils.logError({
+                                        fct: "drawItemRegionContent",
+                                        msg: "Feature - Editor is not activated."
                                     });
                                 }
                                 break;
                             default:
-                                util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                                apex.debug.error({
-                                    fct: `${util.featureDetails.name} - drawItemRegionContent`,
-                                    msg: "itemType not found (html, card, list, map, table, clock, calendar, calendarheatmap)",
-                                    featureDetails: util.featureDetails
+                                showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                                utils.logError({
+                                    fct: "drawItemRegionContent",
+                                    msg: "itemType not found (chart, calendarheatmap, html, card, badge, list, table, map, clock, calendar, note)"
                                 });
                         }
                     } else {
-                        util.noDataMessage.show(pItemSel, pDefaultConfig.noDataMessage);
+                        showItemNoDataMessage(pItemSel, pDefaultConfig.noDataMessage);
                     }
-
-                    /* move item subtext to the end */
-                    if (util.isDefinedAndNotNull(pAjaxItems.subText2)) {
-                        const subText2 = $(pItemSel).find(".bida-item-subtext-2");
-                        subText2.appendTo(pItemSel);
-                        subText2.addClass("bida-item-subtext-2-fin");
+                    // mirror the payload's frame fields onto the element frame
+                    // attributes (set-or-remove — a dropped key removes the
+                    // attribute and the element drops the frame node). Only when
+                    // the element exists: unknown types have no element, their
+                    // frame fields are dropped (accepted)
+                    const itemElement = findItemElement(pItemSel);
+                    if (itemElement) {
+                        applyItemFrameAttributes(itemElement, pAjaxItems, pDefaultConfig, isSafeItem);
                     }
                 } else {
-                    util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                    apex.debug.error({
-                        fct: `${util.featureDetails.name} - drawItemRegionContent`,
-                        msg: "itemType is missing in JSON",
-                        featureDetails: util.featureDetails
+                    showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    utils.logError({
+                        fct: "drawItemRegionContent",
+                        msg: "itemType is missing in JSON"
                     });
                 }
-            }
-
-            /***********************************************************************
-             **
-             ** function to render html and maybe a autoplaying slideshow
-             **
-             ***********************************************************************/
-            function drawHTML(pItemSel, pItemHeight, pItemData, pItemID, pDefaultConfig, pOversize, pIsSafeItem) {
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawHTML`,
+            };
+            // ---------------------------------------------------------------------------
+            // helper: resolve Unleash-RTE image placeholders (img[alt*="aih#"]) in an
+            // html string — the host call (apex.server.pluginUrl) stays here in the
+            // engine, so the <rw-bida-item-html> web component never touches host APIs
+            // ---------------------------------------------------------------------------
+            const resolveURteImages = (pContent, pDefaultConfig, pItemID) => {
+                // option to show images that where put into html with unleash rte
+                // plugin — gated by the "inlineimagesdownload" feature keyword
+                if ($.inArray("inlineimagesdownload", pDefaultConfig.features || []) === -1) {
+                    return pContent;
+                }
+                const tmp$ = $("<div></div>").html(pContent);
+                const imgItems = tmp$.find('img[alt*="aih#"]');
+                $.each(imgItems, (idx, imgItem) => {
+                    let pk = imgItem.title;
+                    if (!pk) {
+                        pk = imgItem.alt.split("aih##")[1];
+                    }
+                    if (pk) {
+                        utils.logInfo({
+                            fct: "resolveURteImages",
+                            pItemID: pItemID,
+                            pk: pk
+                        });
+                        const submitItems = pDefaultConfig.items2SubmitImg,
+                            imgSRC = apex.server.pluginUrl(pAjaxID, {
+                                x01: "imageDownload",
+                                x02: pItemID,
+                                x03: pk,
+                                pageItems: submitItems
+                            });
+                        imgItem.src = imgSRC;
+                        $(imgItem).addClass("bida-item-urte-img");
+                        // the "aih#..." alt is a machine placeholder — mark the image decorative once its src is resolved
+                        $(imgItem).attr("alt", "");
+                    }
+                });
+                return tmp$.html();
+            };
+            // ---------------------------------------------------------------------------
+            // helper: normalize the legacy html itemData shapes (plain html string |
+            // array of {html, duration} slides) into the canonical slide array the
+            // <rw-bida-item-html> element expects — every html field runs through the
+            // escape/sanitize gate here in the engine, so the element renders as-is
+            // ---------------------------------------------------------------------------
+            const normalizeHtmlSlides = (pItemData, pDefaultConfig, pIsSafeItem, pItemID) => {
+                const gateHTML = (pValue) => resolveURteImages(escapeOrSanitizeHTML(pValue, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape), pDefaultConfig, pItemID);
+                if (Array.isArray(pItemData)) {
+                    return pItemData.map((slide) => (slide && typeof slide === "object" ? Object.assign({}, slide, { html: gateHTML(slide.html) }) : slide));
+                }
+                // plain string (or other scalar) → one slide — the legacy rendered it as plain html
+                return utils.isDefinedAndNotNull(pItemData) ? [{ html: gateHTML(pItemData) }] : [];
+            };
+            // ---------------------------------------------------------------------------
+            // function to render html — thin adapter: delegates to the <rw-bida-item-html>
+            // web component. The element itself owns rendering (single slide vs autoplay
+            // slideshow), reactivity and lifecycle (see js/items/html.js); this function
+            // only bridges the itemData shape to a reactive attribute and runs every
+            // HTML-bearing field through the escape/sanitize gate + Unleash-RTE resolution.
+            // ---------------------------------------------------------------------------
+            const drawHTML = (pItemSel, pItemHeight, pItemData, pItemID, pDefaultConfig, pOversize, pIsSafeItem) => {
+                utils.logInfo({
+                    fct: "drawHTML",
                     pItemSel: pItemSel,
                     pItemHeight: pItemHeight,
                     pItemData: pItemData,
                     pDefaultConfig: pDefaultConfig,
                     pOversize: pOversize,
-                    pIsSafeItem: pIsSafeItem,
-                    featureDetails: util.featureDetails
+                    pIsSafeItem: pIsSafeItem
                 });
-
-                const htmlDiv = $("<div></div>");
-                htmlDiv.addClass("bida-item-html");
-
-                /* function render the html also with sanitizer, escaping and unleash rte support */
-                function renderHTML(pContent) {
-                    const content = escapeOrSanitizeHTML(pContent, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-
-                    apex.debug.info({
-                        fct: `${util.featureDetails.name} - drawHTML`,
-                        submodule: "renderHTML",
-                        pContent: pContent,
-                        contentAfterEscapeOrSanitize: content,
-                        featureDetails: util.featureDetails
+                try {
+                    const pCon$ = $(pItemSel);
+                    // reuse the element if it already exists — otherwise create it
+                    const element = getOrCreateElement(pCon$, "rw-bida-item-html", () => {
+                        showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
                     });
-
-                    htmlDiv.html(content);
-                    /* option to show images that where put into html with unleash rte plugin */
-                    if ($.inArray("inlineimagesdownload", pDefaultConfig.features) > -1) {
-                        const imgItems = htmlDiv.find('img[alt*="aih#"]');
-                        $.each(imgItems, function (idx, imgItem) {
-                            let pk = imgItem.title;
-                            if (!pk) {
-                                pk = imgItem.alt.split("aih##")[1];
-                            }
-                            if (pk) {
-                                apex.debug.info({
-                                    fct: `${util.featureDetails.name} - drawHTML`,
-                                    pItemID: pItemID,
-                                    pk: pk,
-                                    featureDetails: util.featureDetails
-                                });
-
-                                const submitItems = pDefaultConfig.items2SubmitImg,
-                                    imgSRC = apex.server.pluginUrl(pAjaxID, {
-                                        x01: "imageDownload",
-                                        x02: pItemID,
-                                        x03: pk,
-                                        pageItems: submitItems
-                                    });
-                                imgItem.src = imgSRC;
-                                $(imgItem).addClass("bida-item-urte-img");
-                            }
-                        });
-                    }
-
-                    /* force sub elements not to break out of the region*/
-                    htmlDiv
-                        .find("*")
-                        .css("max-width", "100%")
-                        .css("overflow-wrap", "break-word")
-                        .css("word-wrap", "break-word")
-                        .css("-ms-hyphens", "auto")
-                        .css("-moz-hyphens", "auto")
-                        .css("-webkit-hyphens", "auto")
-                        .css("hyphens", "auto")
-                        .css("white-space", "normal");
-                    htmlDiv.find("img").css("object-fit", "contain").css("object-position", "50% 0%");
-                }
-
-                /* if pItemData is an array ofobjects then make a slideshow */
-                if (pItemData && typeof pItemData === "object" && pItemData.length > 1) {
-                    let htmlIDX = 0;
-                    let timeOut;
-
-                    const prepareHTMLRender = function () {
-                        if (htmlIDX > pItemData.length - 1) {
-                            htmlIDX = 0;
-                        } else if (htmlIDX < 0) {
-                            htmlIDX = pItemData.length - 1;
-                        }
-
-                        if (pItemData[htmlIDX]) {
-                            renderHTML(pItemData[htmlIDX].html);
-
-                            /* make it auto play when duration is set */
-                            const cur = pItemData[htmlIDX];
-                            const dur = cur.duration;
-                            if (dur && dur > 0) {
-                                const setTimeOut = function () {
-                                    timeOut = setTimeout(function () {
-                                        htmlIDX += 1;
-                                        $(htmlDiv).fadeOut("slow", function () {
-                                            prepareHTMLRender();
-                                            $(htmlDiv).fadeIn("slow");
-                                        });
-                                    }, dur * 1000);
-                                };
-
-                                $(pItemSel).hover(function () {
-                                    clearTimeout(timeOut);
-                                });
-
-                                $(pItemSel).mouseleave(function () {
-                                    setTimeOut();
-                                });
-
-                                setTimeOut();
-                            }
-                        }
-                    };
-
-                    /* go to next img */
-                    const goDown = function () {
-                        htmlIDX += 1;
-                        clearTimeout(timeOut);
-                        $(htmlDiv).fadeOut("fast", function () {
-                            prepareHTMLRender();
-                            $(htmlDiv).fadeIn("fast");
-                        });
-                    };
-
-                    /* go to previous img */
-                    const goUp = function () {
-                        htmlIDX -= 1;
-                        clearTimeout(timeOut);
-                        $(htmlDiv).fadeOut("fast", function () {
-                            prepareHTMLRender();
-                            $(htmlDiv).fadeIn("fast");
-                        });
-                    };
-
-                    /* add control buttons for slide */
-                    const leftControl = $("<div></div>");
-                    leftControl.addClass("bida-item-html-slide-lc");
-                    leftControl.on("click", function () {
-                        goUp();
+                    // canonical slide array — the gate + host call stay here in the engine
+                    const slides = normalizeHtmlSlides(pItemData, pDefaultConfig, pIsSafeItem, pItemID);
+                    // setData(null) clears the channel so the element shows its
+                    // no-data state (the legacy drew fresh on every draw call)
+                    element.setData(slides.length > 0 ? slides : null);
+                    // reactive attributes — set only when defined; the element applies
+                    // its own defaults when an attribute is absent
+                    setAttrIfDefined(element, "no-data-message", pDefaultConfig.noDataMessage);
+                    setAttrIfDefined(element, "item-height", pItemHeight);
+                    setAttrIfDefined(element, "oversize", pOversize);
+                } catch (e) {
+                    showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    utils.logError({
+                        fct: "drawHTML",
+                        msg: "Error while trying to render html",
+                        err: e
                     });
-
-                    const leftControlIcon = $("<span></span>");
-                    leftControlIcon.addClass("fa fa-chevron-left fa-lg");
-                    leftControlIcon.addClass("bida-item-html-slide-lc-s");
-                    leftControl.append(leftControlIcon);
-
-                    $(pItemSel).append(leftControl);
-
-                    const rightControl = $("<div></div>");
-                    rightControl.addClass("bida-item-html-slide-rc");
-                    rightControl.on("click", function () {
-                        goDown();
-                    });
-
-                    const rightControlIcon = $("<span></span>");
-                    rightControlIcon.addClass("fa fa-chevron-right fa-lg");
-                    rightControlIcon.addClass("bida-item-html-slide-rc-s");
-                    rightControl.append(rightControlIcon);
-
-                    $(pItemSel).append(rightControl);
-
-                    prepareHTMLRender();
-                } else if (pItemData && typeof pItemData === "object" && pItemData.length === 1) {
-                    /* if only one object then render no slide */
-
-                    if (util.isDefinedAndNotNull(pItemData[0].html) && pItemData[0].html !== "") {
-                        renderHTML(pItemData[0].html);
-                    } else {
-                        util.noDataMessage.show(htmlDiv, pDefaultConfig.noDataMessage);
-                    }
-                } else {
-                    /* else render just html */
-                    if (util.isDefinedAndNotNull(pItemData) && pItemData !== "") {
-                        renderHTML(pItemData);
-                    } else {
-                        util.noDataMessage.show(htmlDiv, pDefaultConfig.noDataMessage);
-                    }
                 }
-
-                $(pItemSel).append(htmlDiv);
-
-                if (pOversize !== true) {
-                    htmlDiv.css("height", pItemHeight);
-                    overFlowStyling(htmlDiv);
+            };
+            // ---------------------------------------------------------------------------
+            // helper: sanitize a table payload ({header: [...], data: [[...]]}) — every
+            // HTML-bearing field (header/cell text) runs through the escape/sanitize
+            // gate here in the engine, so the <rw-bida-item-table> element renders the
+            // given text as-is; style fields (background, textAlign, color, border)
+            // pass through unchanged
+            // ---------------------------------------------------------------------------
+            const sanitizeTablePayload = (pItemData, pDefaultConfig, pIsSafeItem) => {
+                if (!pItemData || typeof pItemData !== "object") {
+                    return pItemData;
                 }
-            }
-
-            /***********************************************************************
-             **
-             ** function to make overflow styling
-             **
-             ***********************************************************************/
-            function overFlowStyling(pEl) {
-                const el = $(pEl);
-                el.addClass("bida-item-div-overflow");
-                el.on("scroll", function () {
-                    if (el.scrollTop() + el.innerHeight() >= el[0].scrollHeight) {
-                        el.addClass("bida-item-div-overflow-hidden");
-                    } else {
-                        el.removeClass("bida-item-div-overflow-hidden");
-                    }
-                });
-
-                const innerHeight = el.innerHeight(),
-                    scrollHeight = el[0].scrollHeight;
-
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - overFlowStyling`,
-                    innerHeight: innerHeight,
-                    scrollHeight: scrollHeight,
-                    featureDetails: util.featureDetails
-                });
-
-                if (innerHeight >= scrollHeight && scrollHeight !== 0) {
-                    el.addClass("bida-item-div-overflow-hidden");
+                const gateText = (pValue) => escapeOrSanitizeHTML(pValue, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
+                const safePayload = Object.assign({}, pItemData);
+                if (Array.isArray(pItemData.header)) {
+                    safePayload.header = pItemData.header.map((headerData) => (headerData && typeof headerData === "object" ? Object.assign({}, headerData, { text: gateText(headerData.text) }) : headerData));
                 }
-            }
-
-            /***********************************************************************
-             **
-             ** function to render table
-             **
-             ***********************************************************************/
-            function drawTable(pItemSel, pItemHeight, pItemData, pDefaultConfig, pOversize, pIsSafeItem) {
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawTable`,
+                if (Array.isArray(pItemData.data)) {
+                    safePayload.data = pItemData.data.map((rowData) => (Array.isArray(rowData) ? rowData.map((cellData) => (cellData && typeof cellData === "object" ? Object.assign({}, cellData, { text: gateText(cellData.text) }) : cellData)) : rowData));
+                }
+                return safePayload;
+            };
+            // ---------------------------------------------------------------------------
+            // function to render table — thin adapter: delegates to the <rw-bida-item-table>
+            // web component. The element itself owns rendering, reactivity and lifecycle
+            // (see js/items/table.js); this function only bridges the itemData shape to
+            // reactive attributes and runs every HTML-bearing field through the
+            // escape/sanitize gate.
+            // ---------------------------------------------------------------------------
+            const drawTable = (pItemSel, pItemHeight, pItemData, pDefaultConfig, pOversize, pIsSafeItem) => {
+                utils.logInfo({
+                    fct: "drawTable",
                     pItemSel: pItemSel,
                     pItemHeight: pItemHeight,
                     pItemData: pItemData,
                     pDefaultConfig: pDefaultConfig,
                     pOversize: pOversize,
-                    pIsSafeItem: pIsSafeItem,
-                    featureDetails: util.featureDetails
+                    pIsSafeItem: pIsSafeItem
                 });
-
-                const tableDiv = $("<div></div>");
-                tableDiv.addClass("bida-item-table-div");
-
-                const table = $("<table></table>");
-                table.addClass("bida-item-table");
-
-                if (util.isDefinedAndNotNull(pItemData.header) && pItemData.header.length > 0) {
-                    $.each(pItemData.header, function (idx, headerData) {
-                        if (util.isDefinedAndNotNull(headerData.text)) {
-                            const header = $("<th></th>");
-                            header.addClass("bida-item-table-header");
-                            header.css("background-color", headerData.background || pDefaultConfig.table.header.background);
-                            header.css("text-align", headerData.textAlign || pDefaultConfig.table.header.textAlign);
-                            header.css("color", headerData.color || pDefaultConfig.table.header.color);
-                            header.css("border", headerData.border || pDefaultConfig.table.header.border);
-
-                            const content = escapeOrSanitizeHTML(headerData.text, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                            header.html(content);
-
-                            table.append(header);
-                        }
+                try {
+                    const pCon$ = $(pItemSel);
+                    // reuse the element if it already exists — otherwise create it
+                    const element = getOrCreateElement(pCon$, "rw-bida-item-table", () => {
+                        showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    });
+                    // payload with gated header/cell text — the gate stays here in the engine
+                    const safePayload = sanitizeTablePayload(pItemData, pDefaultConfig, pIsSafeItem);
+                    // setData(null) clears the channel so the element renders its empty state
+                    element.setData(utils.isDefinedAndNotNull(safePayload) ? safePayload : null);
+                    // region table style config — the element's internal DEFAULTS are
+                    // the canonical defaults and fill every missing leaf
+                    element.setConfig(pDefaultConfig.table || null);
+                    // reactive attributes — set only when defined; the element applies
+                    // its own defaults when an attribute is absent
+                    setAttrIfDefined(element, "item-height", pItemHeight);
+                    setAttrIfDefined(element, "oversize", pOversize);
+                } catch (e) {
+                    showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    utils.logError({
+                        fct: "drawTable",
+                        msg: "Error while trying to render table",
+                        err: e
                     });
                 }
-
-                if (util.isDefinedAndNotNull(pItemData.data) && pItemData.data.length > 0) {
-                    $.each(pItemData.data, function (idx, rowData) {
-                        const row = $("<tr></tr>");
-                        row.addClass("bida-item-table-row");
-
-                        if (idx % 2 === 0) {
-                            row.addClass("bida-item-table-row-even");
-                            row.css("background", pDefaultConfig.table.evenRow.background);
-                            row.css("text-align", pDefaultConfig.table.evenRow.textAlign);
-                            row.css("color", pDefaultConfig.table.evenRow.color);
-                            row.css("border-bottom", pDefaultConfig.table.evenRow.borderBottom);
-                        } else {
-                            row.addClass("bida-item-table-row-odd");
-                            row.css("background", pDefaultConfig.table.oddRow.background);
-                            row.css("text-align", pDefaultConfig.table.oddRow.textAlign);
-                            row.css("color", pDefaultConfig.table.oddRow.color);
-                            row.css("border-bottom", pDefaultConfig.table.oddRow.borderBottom);
-                        }
-
-                        $.each(rowData, function (cIdx, cellData) {
-                            if (util.isDefinedAndNotNull(cellData.text)) {
-                                const cell = $("<td></td>");
-                                cell.addClass("bida-item-table-cell");
-
-                                cell.css("background", cellData.background || pDefaultConfig.table.cells.background);
-                                cell.css("text-align", cellData.textAlign || pDefaultConfig.table.cells.textAlign);
-                                cell.css("color", cellData.color || pDefaultConfig.table.cells.color);
-                                cell.css("border", cellData.border || pDefaultConfig.table.cells.border);
-
-                                const content = escapeOrSanitizeHTML(cellData.text, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                                cell.html(content);
-                                row.append(cell);
-                            }
-                        });
-
-                        table.append(row);
-                    });
+            };
+            // ---------------------------------------------------------------------------
+            // helper: set an attribute on an element only when the value carries content,
+            // running it through the escape/sanitize gate first — the gate lives here in the
+            // engine (escapeOrSanitizeHTML) so the web components stay host-agnostic;
+            // undefined must not reach the gate (escape mode would render "undefined")
+            // ---------------------------------------------------------------------------
+            const setSanitizedAttrIfDefined = (pElement, pName, pValue, pDefaultConfig, pIsSafeItem) => {
+                if (utils.isDefinedAndNotNull(pValue)) {
+                    setAttrIfDefined(pElement, pName, escapeOrSanitizeHTML(pValue, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape));
                 }
-
-                tableDiv.append(table);
-                $(pItemSel).append(tableDiv);
-
-                if (pOversize !== true) {
-                    tableDiv.css("height", pItemHeight);
-                    overFlowStyling(tableDiv);
-                }
-            }
-
-            /***********************************************************************
-             **
-             ** function to render list
-             **
-             ***********************************************************************/
-            function drawList(pItemSel, pItemHeight, pItemData, pDefaultConfig, pOversize, pIsSafeItem) {
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawList`,
+            };
+            // ---------------------------------------------------------------------------
+            // function to render list — thin adapter: delegates to the <rw-bida-item-list>
+            // web component. The element itself owns rendering, reactivity and lifecycle
+            // (see js/items/list.js); this function only bridges the itemData shape to
+            // reactive attributes and runs every HTML-bearing row field through the
+            // escape/sanitize gate.
+            // ---------------------------------------------------------------------------
+            const drawList = (pItemSel, pItemHeight, pItemData, pDefaultConfig, pOversize, pIsSafeItem) => {
+                utils.logInfo({
+                    fct: "drawList",
                     pItemSel: pItemSel,
                     pItemHeight: pItemHeight,
                     pItemData: pItemData,
                     pDefaultConfig: pDefaultConfig,
                     pOversize: pOversize,
-                    pIsSafeItem: pIsSafeItem,
-                    featureDetails: util.featureDetails
+                    pIsSafeItem: pIsSafeItem
                 });
-
-                const list = $("<div></div>");
-                list.addClass("bida-item-list-div");
-
-                const ul = $("<ul></ul>");
-                ul.addClass("bida-item-list");
-
-                function drawGroupItems(pAddTo, pGroupData) {
-                    $.each(pGroupData, function (i, listItem) {
-                        const li = $("<li></li>");
-                        li.addClass("bida-item-list-item");
-
-                        const listItemBody = $("<div></div>");
-                        listItemBody.addClass("list-item-content");
-
-                        /* add bottom border to all but the last */
-                        if (i < pGroupData.length - 1) {
-                            listItemBody.css("border-bottom", "1px solid #eeeeee");
-                        }
-
-                        /* add icon to listItem header */
-                        if (util.isDefinedAndNotNull(listItem.icon) || util.isDefinedAndNotNull(listItem.iconText)) {
-                            const iconDiv = $("<div></div>");
-                            iconDiv.addClass("listItem-content-icon-div");
-
-                            const icon = $("<span></span>");
-                            /* check if it should be an icon or a background image */
-                            const faSrcString = "fa-";
-                            if (listItem.icon && listItem.icon.substr(0, faSrcString.length) === faSrcString) {
-                                icon.addClass("fa " + listItem.icon);
-
-                                const listItemStdStyle = "hsl(" + ((i * 23) % 350) + ", 79%, 45%)";
-
-                                icon.css("background", listItem.iconBackColor || listItemStdStyle);
-                            } else {
-                                if (util.isDefinedAndNotNull(listItem.iconText)) {
-                                    const iconContent = escapeOrSanitizeHTML(listItem.iconText, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape),
-                                        iconSpan = $("<span></span>");
-                                    iconSpan.addClass("list-item-content-icon-text");
-                                    iconSpan.html(iconContent);
-                                    icon.append(iconSpan);
-                                }
-                                if (util.isDefinedAndNotNull(listItem.icon)) {
-                                    icon.css("background-image", "url(" + listItem.icon + ")");
-                                }
-                                icon.css("background-color", listItem.iconBackColor);
+                try {
+                    const pCon$ = $(pItemSel);
+                    // reuse the element if it already exists — otherwise create it
+                    const element = getOrCreateElement(pCon$, "rw-bida-item-list", () => {
+                        showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    });
+                    // sanitize the HTML-bearing row fields — the gate stays here in the
+                    // engine; the grouping itself is a rendering concern and stays in the
+                    // element (it groups by the sanitized group value)
+                    const safeItems = Array.isArray(pItemData) ? pItemData.map((listItem) => {
+                        const safeItem = Object.assign({}, listItem);
+                        ["title", "text", "iconText", "group"].forEach((pKey) => {
+                            if (utils.isDefinedAndNotNull(safeItem[pKey])) {
+                                safeItem[pKey] = escapeOrSanitizeHTML(safeItem[pKey], pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
                             }
-
-                            icon.addClass("list-item-content-icon");
-
-                            icon.css("color", listItem.iconColor || "white");
-
-                            iconDiv.append(icon);
-
-                            listItemBody.append(iconDiv);
-                        }
-
-                        /* add text to list item */
-                        const listItemBodyText = $("<div></div>");
-                        listItemBodyText.addClass("list-item-content-text");
-                        if (util.isDefinedAndNotNull(listItem.icon)) {
-                            listItemBodyText.css("width", "calc(100% - 55px)");
-                        }
-
-                        /* add title to body */
-                        if (util.isDefinedAndNotNull(listItem.title)) {
-                            const listTitle = $("<span></span>");
-                            listTitle.addClass("list-item-title");
-                            listTitle.addClass("truncate-text");
-
-                            const listTitleContent = escapeOrSanitizeHTML(listItem.title, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                            listTitle.html(listTitleContent);
-
-                            listItemBodyText.append(listTitle);
-                        }
-
-                        /* add text to body */
-                        if (util.isDefinedAndNotNull(listItem.text)) {
-                            const listText = $("<span></span>");
-                            listText.addClass("list-item-text");
-
-                            const listTextContent = escapeOrSanitizeHTML(listItem.text, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                            listText.html(listTextContent);
-
-                            listItemBodyText.append(listText);
-                        }
-
-                        listItemBody.append(listItemBodyText);
-
-                        li.append(listItemBody);
-
-                        /* make list item linkable if link is available */
-                        if (util.isDefinedAndNotNull(listItem.link)) {
-                            const a = $("<a></a>");
-                            a.addClass("bida-a");
-                            a.attr("href", listItem.link);
-                            a.append(li);
-
-                            if (util.isDefinedAndNotNull(listItem.linkTarget)) {
-                                a.attr("target", listItem.linkTarget);
-                            }
-
-                            pAddTo.append(a);
-                        } else {
-                            pAddTo.append(li);
-                        }
+                        });
+                        return safeItem;
+                    }) : [];
+                    // payload channel — the element applies its own defaults when
+                    // nothing is set; scalars stay reactive attributes
+                    element.setData(safeItems);
+                    setAttrIfDefined(element, "item-height", pItemHeight);
+                    setAttrIfDefined(element, "oversize", pOversize);
+                } catch (e) {
+                    showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    utils.logError({
+                        fct: "drawList",
+                        msg: "Error while trying to render list",
+                        err: e
                     });
                 }
-
-                const noGroupsArr = [];
-                $.each(pItemData, function (i, listItem) {
-                    if (!util.isDefinedAndNotNull(listItem.group)) {
-                        noGroupsArr.push(listItem);
-                    }
-                });
-                const groupsArr = util.groupObjectArray(pItemData, "group");
-
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawList`,
-                    noGroupsArr: noGroupsArr,
-                    groupsArr: groupsArr,
-                    featureDetails: util.featureDetails
-                });
-
-                drawGroupItems(ul, noGroupsArr);
-
-                $.each(groupsArr, function (groupName, groupData) {
-                    const groupLi = $("<li></li>");
-                    groupLi.addClass("bida-item-list-item-group");
-
-                    let groupBackColor = "#f1f1f1";
-                    if (groupData[0].groupBackColor) {
-                        groupBackColor = groupData[0].groupBackColor;
-                    }
-                    let groupColor = "inherit";
-                    if (groupData[0].groupColor) {
-                        groupColor = groupData[0].groupColor;
-                    }
-
-                    const groupBody = $("<div></div>");
-                    groupBody.addClass("list-group-content");
-                    groupBody.css("border-left", "3px solid " + groupBackColor);
-
-                    const groupSpan = $("<span></span>");
-                    groupSpan.addClass("list-group-content-title");
-                    const groupTitle = escapeOrSanitizeHTML(groupName, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                    groupSpan.css("background", groupBackColor);
-                    groupSpan.css("color", groupColor);
-
-                    groupSpan.html(groupTitle);
-                    groupBody.append(groupSpan);
-                    groupLi.append(groupBody);
-
-                    const groupBodySubUl = $("<ul></ul>");
-                    groupBodySubUl.addClass("bida-item-list-grouped");
-
-                    drawGroupItems(groupBodySubUl, groupData);
-                    groupBody.append(groupBodySubUl);
-                    ul.append(groupLi);
-                });
-
-                list.append(ul);
-                $(pItemSel).append(list);
-
-                if (pOversize !== true) {
-                    list.css("height", pItemHeight);
-                    overFlowStyling(list);
-                }
-            }
-
-            /***********************************************************************
-             **
-             ** function to render kpi badges
-             **
-             ***********************************************************************/
-            function drawBadges(pIndex, pItemHeight, pItemSel, pItemData, pDefaultConfig, pIsSafeItem) {
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawBadges`,
+            };
+            // ---------------------------------------------------------------------------
+            // function to render kpi badges — thin adapter: delegates to the
+            // <rw-bida-item-badge> web component. The element itself owns rendering,
+            // reactivity and lifecycle (see js/items/badge.js); this function only
+            // bridges the itemData shape to reactive attributes and runs every
+            // HTML-bearing field through the escape/sanitize gate.
+            // ---------------------------------------------------------------------------
+            const drawBadges = (pIndex, pItemHeight, pItemSel, pItemData, pDefaultConfig, pIsSafeItem) => {
+                utils.logInfo({
+                    fct: "drawBadges",
                     pIndex: pIndex,
                     pItemHeight: pItemHeight,
                     pItemSel: pItemSel,
                     pItemData: pItemData,
                     pDefaultConfig: pDefaultConfig,
-                    pIsSafeItem: pIsSafeItem,
-                    featureDetails: util.featureDetails
+                    pIsSafeItem: pIsSafeItem
                 });
-
-                const faSrcString = "fa-",
-                    stdFontColor = "hsl(" + ((pIndex * 23) % 350) + ", 79%, 45%)";
-
-                let spanIcon,
-                    spanTitle,
-                    spanValue,
-                    cnt = 0,
-                    lnHeightFactor = 0.98,
-                    factorValue = 0.28,
-                    isImage = false,
-                    factorTitle = 0.15,
-                    factorTitleValueDiff = factorValue - factorTitle,
-                    factorIcon = 0.28;
-
-                const badgeDiv = $("<div></div>");
-                badgeDiv.addClass("bida-item-badge");
-
-                if (util.isDefinedAndNotNull(pItemData.title)) {
-                    cnt += 1;
-                }
-                if (util.isDefinedAndNotNull(pItemData.icon)) {
-                    cnt += 1;
-                }
-                if (util.isDefinedAndNotNull(pItemData.value)) {
-                    cnt += 1;
-                }
-
-                if (cnt > 0) {
-                    lnHeightFactor = lnHeightFactor / cnt;
-                    factorTitleValueDiff = factorTitleValueDiff / cnt;
-                }
-
-                // create title
-                if (util.isDefinedAndNotNull(pItemData.title)) {
-                    const divTitle = $("<div></div>");
-                    divTitle.addClass("bida-item-badge-text");
-
-                    spanTitle = $("<span></span>");
-                    spanTitle.css("color", pItemData.titleColor || stdFontColor);
-
-                    const title = escapeOrSanitizeHTML(pItemData.title, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                    spanTitle.html(title);
-                    divTitle.append(spanTitle);
-                    badgeDiv.append(divTitle);
-                } else {
-                    factorIcon += factorTitle / 2;
-                    factorValue += factorTitle / 3;
-                }
-
-                // create icon
-                if (util.isDefinedAndNotNull(pItemData.icon)) {
-                    const divIcon = $("<div></div>");
-                    divIcon.addClass("bida-item-badge-icon");
-
-                    spanIcon = $("<span></span>");
-
-                    // check if it should be an icon or a background image
-                    if (util.isDefinedAndNotNull(pItemData.icon) && pItemData.icon.substr(0, faSrcString.length) === faSrcString) {
-                        spanIcon.addClass("fa " + pItemData.icon);
-                        spanIcon.css("color", pItemData.iconColor || stdFontColor);
-                    } else {
-                        if (util.isDefinedAndNotNull(pItemData.iconText)) {
-                            const iconContent = escapeOrSanitizeHTML(pItemData.iconText, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                            spanIcon.html(iconContent);
-                        }
-                        if (util.isDefinedAndNotNull(pItemData.icon)) {
-                            isImage = true;
-                            spanIcon.css("background-image", "url(" + pItemData.icon + ")");
-                            spanIcon.addClass("bida-item-badge-icon-image");
-                        }
-                    }
-
-                    divIcon.append(spanIcon);
-                    badgeDiv.append(divIcon);
-                } else {
-                    factorTitle += factorIcon / 3;
-                    factorValue += factorIcon / 3;
-                }
-
-                // create text value
-                if (util.isDefinedAndNotNull(pItemData.value)) {
-                    const divValue = $("<div></div>");
-                    divValue.addClass("bida-item-badge-text-value");
-
-                    spanValue = $("<span></span>");
-                    spanValue.css("color", pItemData.valueColor || stdFontColor);
-
-                    const value = escapeOrSanitizeHTML(pItemData.value, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                    spanValue.html(value);
-
-                    divValue.append(spanValue);
-                    badgeDiv.append(divValue);
-                } else {
-                    factorTitle += factorValue / 3;
-                    factorIcon += factorValue / 2;
-                }
-
-                if (util.isDefinedAndNotNull(pItemData.link)) {
-                    badgeDiv.css("cursor", "pointer");
-                    badgeDiv.on("click", function () {
-                        util.link(pItemData.link, pItemData.linkTarget);
+                try {
+                    const pCon$ = $(pItemSel);
+                    // reuse the element if it already exists — otherwise create it
+                    const element = getOrCreateElement(pCon$, "rw-bida-item-badge", () => {
+                        showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    });
+                    // reactive attributes — set only when defined; the element applies
+                    // its own defaults when an attribute is absent
+                    setAttrIfDefined(element, "index", pIndex);
+                    setAttrIfDefined(element, "item-height", pItemHeight);
+                    setAttrIfDefined(element, "title-color", pItemData && pItemData.titleColor);
+                    setAttrIfDefined(element, "value-color", pItemData && pItemData.valueColor);
+                    setAttrIfDefined(element, "icon", pItemData && pItemData.icon);
+                    setAttrIfDefined(element, "icon-color", pItemData && pItemData.iconColor);
+                    setAttrIfDefined(element, "link", pItemData && pItemData.link);
+                    setAttrIfDefined(element, "link-target", pItemData && pItemData.linkTarget);
+                    // HTML-bearing fields run through the escape/sanitize gate first
+                    setSanitizedAttrIfDefined(element, "title", pItemData && pItemData.title, pDefaultConfig, pIsSafeItem);
+                    setSanitizedAttrIfDefined(element, "value", pItemData && pItemData.value, pDefaultConfig, pIsSafeItem);
+                    setSanitizedAttrIfDefined(element, "icon-text", pItemData && pItemData.iconText, pDefaultConfig, pIsSafeItem);
+                } catch (e) {
+                    showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    utils.logError({
+                        fct: "drawBadges",
+                        msg: "Error while trying to render badge",
+                        err: e
                     });
                 }
-
-                function resize() {
-                    const height = pItemHeight,
-                        size = Math.min(height, badgeDiv.width());
-                    if (spanTitle) {
-                        spanTitle.css("font-size", size * factorTitle + "px");
-                        spanTitle.css("line-height", height * (lnHeightFactor - factorTitleValueDiff) + "px");
-                    }
-                    if (spanIcon) {
-                        spanIcon.css("font-size", size * factorIcon + "px");
-                        spanIcon.css("line-height", height * lnHeightFactor + "px");
-                        if (isImage) {
-                            spanIcon.css("height", height * lnHeightFactor + "px");
-                            spanIcon.css("width", height * lnHeightFactor + "px");
-                        }
-                    }
-                    if (spanValue) {
-                        spanValue.css("font-size", size * factorValue + "px");
-                        spanValue.css("line-height", height * lnHeightFactor + "px");
-                    }
-                }
-
-                $(pItemSel).append(badgeDiv);
-                resize();
-
-                container.on("resize", function () {
-                    resize();
-                });
-            }
-
-            /***********************************************************************
-             **
-             ** function to render kpi card
-             **
-             ***********************************************************************/
-            function drawCard(pIndex, pItemHeight, pItemSel, pItemData, pDefaultConfig, pOversize, pIsSafeItem) {
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawCard`,
+            };
+            // ---------------------------------------------------------------------------
+            // function to render kpi card — thin adapter: delegates to the
+            // <rw-bida-item-card> web component. The element itself owns rendering,
+            // reactivity and lifecycle (see js/items/card.js); this function only
+            // bridges the itemData shape to reactive attributes and runs every
+            // HTML-bearing field through the escape/sanitize gate.
+            // ---------------------------------------------------------------------------
+            const drawCard = (pIndex, pItemHeight, pItemSel, pItemData, pDefaultConfig, pOversize, pIsSafeItem) => {
+                utils.logInfo({
+                    fct: "drawCard",
                     pIndex: pIndex,
                     pItemHeight: pItemHeight,
                     pItemSel: pItemSel,
                     pItemData: pItemData,
                     pDefaultConfig: pDefaultConfig,
                     pOversize: pOversize,
-                    pIsSafeItem: pIsSafeItem,
-                    featureDetails: util.featureDetails
+                    pIsSafeItem: pIsSafeItem
                 });
-
-                /* define card */
-                const card = $("<div></div>");
-                card.addClass("bida-item-card");
-
-                const cardBody = $("<div></div>");
-                cardBody.addClass("card-content");
-
-                /* add icon to card header */
-                if (util.isDefinedAndNotNull(pItemData.icon) || util.isDefinedAndNotNull(pItemData.iconText)) {
-                    const iconDiv = $("<div></div>");
-                    iconDiv.addClass("card-content-icon-div");
-
-                    const icon = $("<span></span>");
-
-                    /* check if it should be an icon or a background image */
-                    const faSrcString = "fa-";
-                    if (util.isDefinedAndNotNull(pItemData.icon) && pItemData.icon.substr(0, faSrcString.length) === faSrcString) {
-                        icon.addClass("fa " + pItemData.icon);
-
-                        const cardStdStyle = "hsl(" + ((pIndex * 23) % 350) + ", 79%, 45%)";
-                        icon.css("background", pItemData.iconBackColor || cardStdStyle);
-                    } else {
-                        if (util.isDefinedAndNotNull(pItemData.iconText)) {
-                            const iconContent = escapeOrSanitizeHTML(pItemData.iconText, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                            const iconSpan = $("<span></span>");
-                            iconSpan.addClass("card-content-icon-text");
-                            iconSpan.html(iconContent);
-                            icon.append(iconSpan);
-                        }
-                        if (util.isDefinedAndNotNull(pItemData.icon)) {
-                            icon.css("background-image", "url(" + pItemData.icon + ")");
-                        }
-                        icon.css("background-color", pItemData.iconBackColor);
-                    }
-
-                    icon.addClass("card-content-icon");
-                    icon.css("color", pItemData.iconColor || "white");
-
-                    iconDiv.append(icon);
-
-                    cardBody.append(iconDiv);
+                try {
+                    const pCon$ = $(pItemSel);
+                    // reuse the element if it already exists — otherwise create it
+                    const element = getOrCreateElement(pCon$, "rw-bida-item-card", () => {
+                        showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    });
+                    // reactive attributes — set only when defined; the element applies
+                    // its own defaults when an attribute is absent
+                    setAttrIfDefined(element, "index", pIndex);
+                    setAttrIfDefined(element, "item-height", pItemHeight);
+                    setAttrIfDefined(element, "oversize", pOversize);
+                    setAttrIfDefined(element, "icon", pItemData && pItemData.icon);
+                    setAttrIfDefined(element, "icon-back-color", pItemData && pItemData.iconBackColor);
+                    setAttrIfDefined(element, "icon-color", pItemData && pItemData.iconColor);
+                    setAttrIfDefined(element, "link", pItemData && pItemData.link);
+                    setAttrIfDefined(element, "link-target", pItemData && pItemData.linkTarget);
+                    // HTML-bearing fields run through the escape/sanitize gate first
+                    setSanitizedAttrIfDefined(element, "icon-text", pItemData && pItemData.iconText, pDefaultConfig, pIsSafeItem);
+                    setSanitizedAttrIfDefined(element, "value", pItemData && pItemData.value, pDefaultConfig, pIsSafeItem);
+                    setSanitizedAttrIfDefined(element, "value-small", pItemData && pItemData.valueSmall, pDefaultConfig, pIsSafeItem);
+                    setSanitizedAttrIfDefined(element, "footer", pItemData && pItemData.footer, pDefaultConfig, pIsSafeItem);
+                } catch (e) {
+                    showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    utils.logError({
+                        fct: "drawCard",
+                        msg: "Error while trying to render card",
+                        err: e
+                    });
                 }
-
-                /* add value to body */
-                const cardTitleDiv = $("<div></div>");
-                cardTitleDiv.addClass("card-title-div");
-                if (util.isDefinedAndNotNull(pItemData.icon)) {
-                    cardTitleDiv.css("width", "calc(100% - 55px)");
-                }
-
-                let cardTitle;
-
-                if (util.isDefinedAndNotNull(pItemData.value)) {
-                    cardTitle = $("<p></p>");
-                    cardTitle.addClass("card-title");
-                    cardTitle.addClass("truncate-text");
-
-                    const cardTitleContent = escapeOrSanitizeHTML(pItemData.value, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                    cardTitle.html(cardTitleContent);
-
-                    cardTitleDiv.append(cardTitle);
-                }
-
-                if (util.isDefinedAndNotNull(pItemData.valueSmall)) {
-                    if (util.isDefinedAndNotNull(pItemData.value)) {
-                        cardTitle.css("line-height", "30px");
-                    }
-
-                    const cardSubTitle = $("<p></p>");
-                    cardSubTitle.addClass("card-sub-title");
-
-                    const cardSubTitleContent = escapeOrSanitizeHTML(pItemData.valueSmall, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                    cardSubTitle.html(cardSubTitleContent);
-
-                    cardTitleDiv.append(cardSubTitle);
-                }
-
-                cardBody.append(cardTitleDiv);
-
-                /* append body to card */
-                card.append(cardBody);
-
-                if (util.isDefinedAndNotNull(pItemData.footer)) {
-                    /* define footer */
-                    const cardFooter = $("<div></div>");
-                    cardFooter.addClass("bida-card-footer");
-
-                    /* define footer text */
-                    const cardFooterStats = $("<div></div>");
-                    cardFooterStats.addClass("stats");
-
-                    const cardFooterStatsContent = escapeOrSanitizeHTML(pItemData.footer, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                    cardFooterStats.html(cardFooterStatsContent);
-
-                    /* add footer text to footer */
-                    cardFooter.append(cardFooterStats);
-
-                    /* add footer to card */
-                    card.append(cardFooter);
-                }
-
-                /* add link to item if set */
-                if (util.isDefinedAndNotNull(pItemData.link)) {
-                    const a = $("<a></a>");
-                    a.addClass("bida-a");
-                    a.attr("href", pItemData.link);
-
-                    if (util.isDefinedAndNotNull(pItemData.linkTarget)) {
-                        a.attr("target", pItemData.linkTarget);
-                    }
-
-                    a.append(card);
-
-                    $(pItemSel).append(a);
-
-                    if (pOversize !== true) {
-                        a.css("height", pItemHeight);
-                        overFlowStyling(a);
-                    }
-                } else {
-                    $(pItemSel).append(card);
-
-                    if (pOversize !== true) {
-                        card.css("height", pItemHeight);
-                        overFlowStyling(card);
-                    }
-                }
-            }
-
-            /***********************************************************************
-             **
-             ** function to render chart
-             **
-             ***********************************************************************/
-            function drawChart(pItemSel, pItemHeight, pConfigData, pValuesData, pDefaultConfig, pIsSafeItem) {
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawChart`,
+            };
+            // ---------------------------------------------------------------------------
+            // function to render chart — thin adapter: delegates to the <rw-bida-item-chart>
+            // web component. The element itself owns rendering, reactivity and lifecycle
+            // (see js/items/chart.js); this function only resolves the config precedence
+            // (per-item itemConfig → region chart config → hardcoded defaults, via
+            // setObjectParameter), runs every HTML-bearing tooltip field through the
+            // escape/sanitize gate and hands the resolved options to the element as one
+            // `config` attribute.
+            // ---------------------------------------------------------------------------
+            const drawChart = (pItemSel, pItemHeight, pConfigData, pValuesData, pDefaultConfig, pIsSafeItem) => {
+                utils.logInfo({
+                    fct: "drawChart",
                     pItemSel: pItemSel,
                     pItemHeight: pItemHeight,
                     pConfigData: pConfigData,
                     pValuesData: pValuesData,
                     pDefaultConfig: pDefaultConfig,
-                    pIsSafeItem: pIsSafeItem,
-                    featureDetails: util.featureDetails
+                    pIsSafeItem: pIsSafeItem
                 });
-
-                // eslint-disable-next-line no-undef
-                const d3JS = d3;
-
-                const aTypeCharts = ["pie", "donut", "gauge"],
-                    specialStr = "\u200b",
-                    seriesData = util.groupObjectArray(pValuesData, "seriesID");
-
-                let isGauge = false,
-                    isPie = false,
-                    isDonut = false;
-
-                // sort pValuesData by Time
-                function sortArrByTime(pArr, pFormat) {
-                    function customeSort(pFirstValue, pSecondValue) {
-                        const parseTime = d3JS.timeParse(pFormat),
-                            fD = parseTime(pFirstValue.x),
-                            sD = parseTime(pSecondValue.x);
-                        return new Date(fD).getTime() - new Date(sD).getTime();
-                    }
-
-                    try {
-                        return pArr.sort(customeSort);
-                    } catch (e) {
-                        apex.debug.error({
-                            fct: `${util.featureDetails.name} - drawChart`,
-                            msg: "Error while try sort JSON Array by Time Value",
-                            err: e,
-                            featureDetails: util.featureDetails
-                        });
-                    }
-                }
-
-                /* search link from data and set window.location.href */
-                function executeLink(pData) {
-                    const key = specialStr + unescape(pData.id);
-                    let index = pData.index;
-
-                    if (seriesData[key]) {
-                        const seriesObj = seriesData[key];
-                        if (seriesObj.length === 1) {
-                            index = 0;
-                        }
-
-                        if (seriesData[key][index] && seriesData[key][index].link) {
-                            util.link(seriesData[key][index].link, seriesData[key][index].linkTarget);
-                        }
-                    }
-                }
-
                 try {
-                    const chartTitle = setObjectParameter(pConfigData.chartTitle, pDefaultConfig.d3JSchart.chartTitle || "").toString(),
-                        background = setObjectParameter(pConfigData.background, pDefaultConfig.d3JSchart.background);
-                    let backJSON = null,
-                        ownTooltip = false;
-
-                    if (util.isDefinedAndNotNull(background)) {
-                        backJSON = {
-                            color: background
-                        };
-                    }
-
-                    /* line */
-                    const lineStep = setObjectParameter(pConfigData.lineStep, pDefaultConfig.d3JSchart.line.step);
-
-                    /* gauge */
-                    const gaugeMin = setObjectParameter(pConfigData.gaugeMin, pDefaultConfig.d3JSchart.gauge.min),
-                        gaugeMax = setObjectParameter(pConfigData.gaugeMax, pDefaultConfig.d3JSchart.gauge.max),
-                        gaugeType = setObjectParameter(pConfigData.gaugeType, pDefaultConfig.d3JSchart.gauge.type),
-                        gaugeWidth = setObjectParameter(pConfigData.gaugeWidth, pDefaultConfig.d3JSchart.gauge.width),
-                        gaugeArcMinWidth = setObjectParameter(pConfigData.gaugeArcMinWidth, pDefaultConfig.d3JSchart.gauge.arcMinWidth),
-                        gaugeFullCircle = setObjectParameter(pConfigData.gaugeFullCircle, pDefaultConfig.d3JSchart.gauge.fullCircle, true),
-                        gaugeAxisLabels = setObjectParameter(pConfigData.gaugeAxisLabels, pDefaultConfig.d3JSchart.gauge.axisLabels, true),
-                        gaugeTitle = setObjectParameter(pConfigData.gaugeTitle, pDefaultConfig.d3JSchart.gauge.title || "").toString();
-
-                    /* Grid */
-                    const gridX = setObjectParameter(pConfigData.gridX, pDefaultConfig.d3JSchart.grid.x, true),
-                        gridY = setObjectParameter(pConfigData.gridY, pDefaultConfig.d3JSchart.grid.y, true);
-
-                    /* heights */
-                    const heightXAxis = setObjectParameter(pConfigData.xAxisHeight, pDefaultConfig.d3JSchart.x.axisHeight);
-
-                    /* Legend */
-                    const legendShow = setObjectParameter(pConfigData.legendShow, pDefaultConfig.d3JSchart.legend.show, true),
-                        legendPosition = setObjectParameter(pConfigData.legendPosition, pDefaultConfig.d3JSchart.legend.position);
-
-                    /* padding */
-                    const chartPadding = util.jsonSaveExtend(null, pDefaultConfig.d3JSchart.padding);
-
-                    if (util.isDefinedAndNotNull(pConfigData.paddingBottom)) {
+                    // region config may be partial — the element's internal DEFAULTS
+                    // (js/items/chart.js) are the only standard defaults now; normalize
+                    // the nested groups so the resolution below never throws
+                    const regionChart = pDefaultConfig.d3JSchart || {},
+                        regionGauge = regionChart.gauge || {},
+                        regionGrid = regionChart.grid || {},
+                        regionX = regionChart.x || {},
+                        regionXTick = regionX.tick || {},
+                        regionY = regionChart.y || {},
+                        regionYTick = regionY.tick || {},
+                        regionY2 = regionChart.y2 || {},
+                        regionY2Tick = regionY2.tick || {},
+                        regionZoom = regionChart.zoom || {},
+                        regionLegend = regionChart.legend || {},
+                        regionLine = regionChart.line || {},
+                        regionTooltip = regionChart.tooltip || {};
+                    // resolve the chart options with the same precedence as the legacy
+                    // inline renderer did — the element receives the fully resolved
+                    // options and only owns the rendering
+                    const chartTitle = setObjectParameter(pConfigData.chartTitle, regionChart.chartTitle || "").toString(),
+                        background = setObjectParameter(pConfigData.background, regionChart.background),
+                        lineStep = setObjectParameter(pConfigData.lineStep, regionLine.step);
+                    // gauge
+                    const gaugeMin = setObjectParameter(pConfigData.gaugeMin, regionGauge.min),
+                        gaugeMax = setObjectParameter(pConfigData.gaugeMax, regionGauge.max),
+                        gaugeType = setObjectParameter(pConfigData.gaugeType, regionGauge.type),
+                        gaugeWidth = setObjectParameter(pConfigData.gaugeWidth, regionGauge.width),
+                        gaugeArcMinWidth = setObjectParameter(pConfigData.gaugeArcMinWidth, regionGauge.arcMinWidth),
+                        gaugeFullCircle = setObjectParameter(pConfigData.gaugeFullCircle, regionGauge.fullCircle, true),
+                        gaugeAxisLabels = setObjectParameter(pConfigData.gaugeAxisLabels, regionGauge.axisLabels, true),
+                        gaugeTitle = setObjectParameter(pConfigData.gaugeTitle, regionGauge.title || "").toString();
+                    // grid
+                    const gridX = setObjectParameter(pConfigData.gridX, regionGrid.x, true),
+                        gridY = setObjectParameter(pConfigData.gridY, regionGrid.y, true);
+                    // x axis height
+                    const heightXAxis = setObjectParameter(pConfigData.xAxisHeight, regionX.axisHeight);
+                    // legend
+                    const legendShow = setObjectParameter(pConfigData.legendShow, regionLegend.show, true),
+                        legendPosition = setObjectParameter(pConfigData.legendPosition, regionLegend.position);
+                    // padding — region defaults, then per-item overrides
+                    const chartPadding = utils.jsonSaveExtend(null, regionChart.padding);
+                    if (utils.isDefinedAndNotNull(pConfigData.paddingBottom)) {
                         chartPadding.bottom = pConfigData.paddingBottom;
                     }
-
-                    if (util.isDefinedAndNotNull(pConfigData.paddingLeft)) {
+                    if (utils.isDefinedAndNotNull(pConfigData.paddingLeft)) {
                         chartPadding.left = pConfigData.paddingLeft;
                     }
-
-                    if (util.isDefinedAndNotNull(pConfigData.paddingRight)) {
+                    if (utils.isDefinedAndNotNull(pConfigData.paddingRight)) {
                         chartPadding.right = pConfigData.paddingRight;
                     }
-
-                    if (util.isDefinedAndNotNull(pConfigData.paddingTop)) {
+                    if (utils.isDefinedAndNotNull(pConfigData.paddingTop)) {
                         chartPadding.top = pConfigData.paddingTop;
                     }
-
-                    /* Axis */
-                    const rotateAxis = setObjectParameter(pConfigData.rotateAxis, pDefaultConfig.d3JSchart.rotateAxis, true),
-                        axisLabelPosition = setObjectParameter(pConfigData.axisLabelPosition, pDefaultConfig.d3JSchart.axisLabelPosition);
-
-                    let xAxisLabelPosition = null,
-                        yAxisLabelPosition = null;
-
-                    switch (axisLabelPosition) {
-                        case "inner1":
-                            xAxisLabelPosition = "inner-left";
-                            yAxisLabelPosition = "inner-bottom";
-                            break;
-                        case "inner2":
-                            xAxisLabelPosition = "inner-center";
-                            yAxisLabelPosition = "inner-middle";
-                            break;
-                        case "inner3":
-                            xAxisLabelPosition = "inner-right";
-                            yAxisLabelPosition = "inner-top";
-                            break;
-                        case "outer1":
-                            xAxisLabelPosition = "outer-left";
-                            yAxisLabelPosition = "outer-bottom";
-                            break;
-                        case "outer2":
-                            xAxisLabelPosition = "outer-center";
-                            yAxisLabelPosition = "outer-middle";
-                            break;
-                        case "outer3":
-                            xAxisLabelPosition = "outer-right";
-                            yAxisLabelPosition = "outer-top";
-                            break;
-                        default:
-                            break;
-                    }
-
-                    if (rotateAxis) {
-                        const xAxisLabelPositionTmp = xAxisLabelPosition;
-                        xAxisLabelPosition = yAxisLabelPosition;
-                        yAxisLabelPosition = xAxisLabelPositionTmp;
-                    }
-
-                    /* tooltip */
-                    const tooltipShow = setObjectParameter(pConfigData.tooltipShow, pDefaultConfig.d3JSchart.tooltip.show, true),
-                        tooltipGrouped = setObjectParameter(pConfigData.tooltipGrouped, pDefaultConfig.d3JSchart.tooltip.grouped, true);
-
-                    /* Transition duration */
-                    const transitionDuration = setObjectParameter(pConfigData.transitionDuration || pDefaultConfig.d3JSchart.transitionDuration);
-
-                    /* x Axis */
-                    const xShow = setObjectParameter(pConfigData.xShow, pDefaultConfig.d3JSchart.x.show, true),
-                        xLabel = setObjectParameter(pConfigData.xLabel, pDefaultConfig.d3JSchart.x.label || "").toString();
-                    let xType = setObjectParameter(pConfigData.xType, pDefaultConfig.d3JSchart.x.type),
-                        xAxisTimeFormat = null,
-                        xName = null;
-
-                    /* x ticks */
-                    const xTickCutAfter = setObjectParameter(pConfigData.xTickCutAfter, pDefaultConfig.d3JSchart.x.tick.cutAfter),
-                        xTickMaxNumber = setObjectParameter(pConfigData.xTickMaxNumber, pDefaultConfig.d3JSchart.x.tick.maxNumber),
-                        xTickRotation = setObjectParameter(pConfigData.xTickRotation, pDefaultConfig.d3JSchart.x.tick.rotation),
-                        xTickMultiline = setObjectParameter(pConfigData.xTickMultiline, pDefaultConfig.d3JSchart.x.tick.multiline, true),
-                        xTickFit = setObjectParameter(pConfigData.xTickFit, pDefaultConfig.d3JSchart.x.tick.fit, true),
-                        xTickAutoRotate = setObjectParameter(pConfigData.xTickAutoRotate, pDefaultConfig.d3JSchart.x.tick.autoRotate, true);
-                    let xTickTimeFormat = null;
-
-                    if (xType === "category" || xType === "timeseries") {
-                        xName = "x";
-                    }
-
+                    // padding standard margin — the breathing room added to the
+                    // computed auto left/right; region default, then per-item override
+                    const autoPaddingMargin = setObjectParameter(pConfigData.autoPaddingMargin, regionChart.autoPaddingMargin);
+                    // axis
+                    const rotateAxis = setObjectParameter(pConfigData.rotateAxis, regionChart.rotateAxis, true),
+                        axisLabelPosition = setObjectParameter(pConfigData.axisLabelPosition, regionChart.axisLabelPosition);
+                    // tooltip
+                    const tooltipShow = setObjectParameter(pConfigData.tooltipShow, regionTooltip.show, true),
+                        tooltipGrouped = setObjectParameter(pConfigData.tooltipGrouped, regionTooltip.grouped, true);
+                    // transition duration — legacy `||` quirk: a falsy item value
+                    // (e.g. 0) falls back to the region config
+                    const transitionDuration = setObjectParameter(pConfigData.transitionDuration || regionChart.transitionDuration);
+                    // render mode
+                    const renderCanvas = setObjectParameter(pConfigData.renderCanvas, regionChart.renderCanvas, true);
+                    // x axis
+                    const xShow = setObjectParameter(pConfigData.xShow, regionX.show, true),
+                        xLabel = setObjectParameter(pConfigData.xLabel, regionX.label || "").toString();
+                    const xType = setObjectParameter(pConfigData.xType, regionX.type);
+                    // x ticks
+                    const xTickCutAfter = setObjectParameter(pConfigData.xTickCutAfter, regionXTick.cutAfter),
+                        xTickMaxNumber = setObjectParameter(pConfigData.xTickMaxNumber, regionXTick.maxNumber),
+                        xTickRotation = setObjectParameter(pConfigData.xTickRotation, regionXTick.rotation),
+                        xTickMultiline = setObjectParameter(pConfigData.xTickMultiline, regionXTick.multiline, true),
+                        xTickFit = setObjectParameter(pConfigData.xTickFit, regionXTick.fit, true),
+                        xTickAutoRotate = setObjectParameter(pConfigData.xTickAutoRotate, regionXTick.autoRotate, true);
+                    // timeseries formats — only resolved for the timeseries type
+                    // (legacy kept them null otherwise; the element rebuilds the
+                    // category tick format function from x.tick.cutAfter)
+                    let xTimeFormat = null,
+                        xTickTimeFormat = null;
                     if (xType === "timeseries") {
-                        xAxisTimeFormat = setObjectParameter(pConfigData.xTimeFormat, pDefaultConfig.d3JSchart.x.timeFormat);
-                        xTickTimeFormat = setObjectParameter(pConfigData.xTickTimeFormat, pDefaultConfig.d3JSchart.x.tick.timeFormat);
-                        // sort data because of tooltip index
-                        sortArrByTime(pValuesData, xAxisTimeFormat);
+                        xTimeFormat = setObjectParameter(pConfigData.xTimeFormat, regionX.timeFormat);
+                        xTickTimeFormat = setObjectParameter(pConfigData.xTickTimeFormat, regionXTick.timeFormat);
                     }
-
-                    /* cut string if category names are to long */
-                    if (xType === "category") {
-                        xTickTimeFormat = function (index, categoryName) {
-                            return util.cutString(categoryName, xTickCutAfter);
-                        };
-                    }
-
-                    /* y Axis */
-                    const yLabel = setObjectParameter(pConfigData.yLabel, pDefaultConfig.d3JSchart.y.label || "").toString(),
-                        yLog = setObjectParameter(pConfigData.yLog, pDefaultConfig.d3JSchart.y.log, true);
-                    let yType = null;
-                    if (yLog) {
-                        yType = "log";
-                    }
-                    const yMin = pConfigData.yMin || pDefaultConfig.d3JSchart.y.min,
-                        yMax = pConfigData.yMax || pDefaultConfig.d3JSchart.y.max,
-                        yCulling = pConfigData.yTickMaxNumber || pDefaultConfig.d3JSchart.y.tick.maxNumber,
-                        yUnit = pConfigData.yUnit || pDefaultConfig.d3JSchart.y.unit;
-
-                    /* y2 Axis */
-                    const y2Label = setObjectParameter(pConfigData.y2Label, pDefaultConfig.d3JSchart.y2.label || "").toString(),
-                        y2Log = setObjectParameter(pConfigData.y2Log, pDefaultConfig.d3JSchart.y2.log, true);
-                    let y2Type = null,
-                        y2Show = false;
-                    if (y2Log) {
-                        y2Type = "log";
-                    }
-                    const y2Min = setObjectParameter(pConfigData.y2Min, pDefaultConfig.d3JSchart.y2.min),
-                        y2Max = setObjectParameter(pConfigData.y2Max, pDefaultConfig.d3JSchart.y2.max),
-                        y2Culling = setObjectParameter(pConfigData.y2TickMaxNumber, pDefaultConfig.d3JSchart.y2.tick.maxNumber),
-                        y2Unit = setObjectParameter(pConfigData.y2Unit, pDefaultConfig.d3JSchart.y2.unit);
-
-                    /* Zoom and Subchart */
-                    const zoomType = setObjectParameter(pConfigData.zoomType, pDefaultConfig.d3JSchart.zoom.type);
-                    let showSubChart = false,
-                        zoomEnabled = setObjectParameter(pConfigData.zoomEnabled, pDefaultConfig.d3JSchart.zoom.enabled, true);
-
-                    const charThreshold = setObjectParameter(pConfigData.threshold, pDefaultConfig.d3JSchart.threshold);
-
-                    if (zoomEnabled) {
-                        if (zoomType === "scroll") {
-                            showSubChart = false;
-                        } else if (zoomType === "subchart") {
-                            showSubChart = true;
-                            zoomEnabled = false;
-                        } else if (zoomType === "drag") {
-                            zoomEnabled = true;
-                            showSubChart = false;
-                        }
-                    } else {
-                        showSubChart = false;
-                    }
-
-                    const zoomRescale = setObjectParameter(pConfigData.zoomRescale, pDefaultConfig.d3JSchart.zoom.rescale, true);
-
-                    /* Prepare Data for Render */
-                    const dataArr = [],
-                        categoriesArr = [],
-                        groupsArr = [],
-                        colorsJSON = {},
-                        typesJSON = {},
-                        axesJSON = {},
-                        namesJSON = {},
-                        groupJSON = {},
-                        xCatObj = util.groupObjectArray(pValuesData, "x");
-
-                    let seriesCnt = 0;
-
-                    if (seriesData) {
-                        /* Add Categories or time values to x Axis when correct type is set */
-                        if (xType === "category" || xType === "timeseries") {
-                            categoriesArr.push("x");
-                            const xCatArr = Object.keys(xCatObj);
-
-                            $.each(xCatArr, function (dIdx, dataValues) {
-                                categoriesArr.push(setObjectParameter(dataValues.replace(specialStr, ""), null));
-                            });
-                        }
-
-                        dataArr.push(categoriesArr);
-
-                        /* Transform data for billboard.js */
-                        $.each(seriesData, function (idx, seriesData) {
-                            let series;
-                            seriesCnt += 1;
-                            if (seriesData[0] && seriesData[0].seriesID) {
-                                series = seriesData[0];
-                                const dataKey = escape(series.seriesID);
-                                colorsJSON[dataKey] = series.color;
-                                typesJSON[dataKey] = series.type;
-
-                                /* check if atypechart*/
-                                if (aTypeCharts.indexOf(series.type) >= 0) {
-                                    zoomEnabled = false;
-                                }
-
-                                if (series.type === "gauge") {
-                                    isGauge = true;
-                                }
-
-                                if (series.type === "pie") {
-                                    isPie = true;
-                                }
-
-                                if (series.type === "donut") {
-                                    isDonut = true;
-                                }
-
-                                if (util.isDefinedAndNotNull(series.tooltip)) {
-                                    ownTooltip = true;
-                                }
-
-                                axesJSON[dataKey] = series.yAxis || "y";
-                                if (util.isDefinedAndNotNull(series.groupID)) {
-                                    const groupID = escape(series.groupID.toString());
-                                    if (groupJSON[groupID]) {
-                                        groupJSON[groupID].push(dataKey);
-                                    } else {
-                                        groupJSON[groupID] = [];
-                                        groupJSON[groupID].push(dataKey);
-                                    }
-                                }
-
-                                if (series.yAxis === "y2") {
-                                    y2Show = true;
-                                }
-                                namesJSON[dataKey] = setObjectParameter(series.label, dataKey);
-
-                                const arr = [];
-                                arr.push(dataKey);
-                                if (xType === "category" || xType === "timeseries") {
-                                    $.each(xCatObj, function (dIdx, dataValues) {
-                                        let setValueY = null,
-                                            setValueZ = null;
-                                        $.each(dataValues, function (sIDx, sDataValues) {
-                                            if (escape(sDataValues.seriesID) === dataKey) {
-                                                setValueY = sDataValues.y;
-                                                if (sDataValues.z) {
-                                                    setValueZ = sDataValues.z;
-                                                }
-                                            }
-                                        });
-                                        if (setValueZ !== null) {
-                                            arr.push({
-                                                y: setValueY,
-                                                z: setValueZ
-                                            });
-                                        } else {
-                                            arr.push(setValueY);
-                                        }
-                                    });
-                                } else {
-                                    $.each(seriesData, function (dIdx, dataValues) {
-                                        const setValueY = setObjectParameter(dataValues.y, null);
-                                        if (dataValues.z) {
-                                            const setValueZ = dataValues.z;
-                                            arr.push({
-                                                y: setValueY,
-                                                z: setValueZ
-                                            });
-                                        } else {
-                                            arr.push(setValueY);
-                                        }
-                                    });
-                                }
-
-                                dataArr.push(arr);
-                            } else {
-                                util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                                apex.debug.error({
-                                    fct: `${util.featureDetails.name} - drawChart`,
-                                    msg: "No seriesID found in seriesID Cursor",
-                                    featureDetails: util.featureDetails
-                                });
+                    // y axis — legacy `||` quirks on min/max/culling/unit
+                    const yLabel = setObjectParameter(pConfigData.yLabel, regionY.label || "").toString(),
+                        yLog = setObjectParameter(pConfigData.yLog, regionY.log, true),
+                        yMin = pConfigData.yMin || regionY.min,
+                        yMax = pConfigData.yMax || regionY.max,
+                        yCulling = pConfigData.yTickMaxNumber || regionYTick.maxNumber,
+                        yUnit = pConfigData.yUnit || regionY.unit;
+                    // y2 axis
+                    const y2Label = setObjectParameter(pConfigData.y2Label, regionY2.label || "").toString(),
+                        y2Log = setObjectParameter(pConfigData.y2Log, regionY2.log, true),
+                        y2Min = setObjectParameter(pConfigData.y2Min, regionY2.min),
+                        y2Max = setObjectParameter(pConfigData.y2Max, regionY2.max),
+                        y2Culling = setObjectParameter(pConfigData.y2TickMaxNumber, regionY2Tick.maxNumber),
+                        y2Unit = setObjectParameter(pConfigData.y2Unit, regionY2.unit);
+                    // zoom — the element derives the subchart/zoomEnabled combination
+                    const zoomType = setObjectParameter(pConfigData.zoomType, regionZoom.type),
+                        zoomEnabled = setObjectParameter(pConfigData.zoomEnabled, regionZoom.enabled, true),
+                        zoomRescale = setObjectParameter(pConfigData.zoomRescale, regionZoom.rescale, true);
+                    // host message for the drag-zoom reset button — bare apex call
+                    // via getApexMessage (logs an error when APEXIR_RESET is not
+                    // registered in the app messages); the element hands it to
+                    // billboard via zoom.resetButton.text (billboard renders it
+                    // escaped as text and falls back to its default when empty)
+                    const zoomResetText = utils.getApexMessage("APEXIR_RESET");
+                    // data points / absolute values
+                    const chartThreshold = setObjectParameter(pConfigData.threshold, regionChart.threshold),
+                        showDataPoints = setObjectParameter(pConfigData.showDataPoints, regionChart.showDataPoints, true),
+                        showAbsoluteValues = setObjectParameter(pConfigData.showAbsoluteValues, regionChart.showAbsoluteValues);
+                    // the resolved options — one JSON object mirroring the element's
+                    // internal DEFAULTS shape; the element deep-merges it and owns
+                    // the billboard rendering from here on
+                    const chartConfig = {
+                        axisLabelPosition: axisLabelPosition,
+                        background: background,
+                        renderCanvas: renderCanvas,
+                        chartTitle: chartTitle,
+                        gauge: {
+                            min: gaugeMin,
+                            max: gaugeMax,
+                            type: gaugeType,
+                            width: gaugeWidth,
+                            arcMinWidth: gaugeArcMinWidth,
+                            fullCircle: gaugeFullCircle,
+                            title: gaugeTitle,
+                            axisLabels: gaugeAxisLabels
+                        },
+                        grid: {
+                            x: gridX,
+                            y: gridY
+                        },
+                        legend: {
+                            position: legendPosition,
+                            show: legendShow
+                        },
+                        line: {
+                            step: lineStep
+                        },
+                        padding: chartPadding,
+                        autoPaddingMargin: autoPaddingMargin,
+                        rotateAxis: rotateAxis,
+                        showDataPoints: showDataPoints,
+                        showAbsoluteValues: showAbsoluteValues,
+                        threshold: chartThreshold,
+                        tooltip: {
+                            grouped: tooltipGrouped,
+                            show: tooltipShow
+                        },
+                        transitionDuration: transitionDuration,
+                        x: {
+                            axisHeight: heightXAxis,
+                            label: xLabel,
+                            timeFormat: xTimeFormat,
+                            type: xType,
+                            show: xShow,
+                            tick: {
+                                cutAfter: xTickCutAfter,
+                                maxNumber: xTickMaxNumber,
+                                multiline: xTickMultiline,
+                                rotation: xTickRotation,
+                                autoRotate: xTickAutoRotate,
+                                timeFormat: xTickTimeFormat,
+                                fit: xTickFit
                             }
-                        });
-
-                        /* Group JSON to Array */
-                        $.each(groupJSON, function (dIdx, jsonObj) {
-                            groupsArr.push(jsonObj);
-                        });
-
-                        /* Labels and Datapoints */
-                        let dataLabels = setObjectParameter(pConfigData.showDataLabels, pDefaultConfig.d3JSchart.showDataLabels, true);
-
-                        if (isPie || isDonut) {
-                            dataLabels = {
-                                colors: "white"
-                            };
-                        } else if (isGauge) {
-                            dataLabels = {
-                                colors: gaugeType === "single" && seriesCnt > 1 ? "white" : null
-                            };
-                        }
-                        const showDataPoints = setObjectParameter(pConfigData.showDataPoints, pDefaultConfig.d3JSchart.showDataPoints, true),
-                            showAbsoluteValues = setObjectParameter(pConfigData.showAbsoluteValues, pDefaultConfig.d3JSchart.showAbsoluteValues);
-                        let absoluteFormatting;
-
-                        if (showAbsoluteValues) {
-                            absoluteFormatting = function (value) {
-                                return value + yUnit;
-                            };
-                        }
-
-                        let ttContent;
-                        if (ownTooltip) {
-                            ttContent = function (d) {
-                                const div = $("<div></div>")
-                                    .addClass("bb-tooltip bida-chart-tooltip-custome");
-                                $.each(d, function (i, pData) {
-                                    const key = specialStr + unescape(pData.id),
-                                        seriesObj = seriesData[key];
-                                    // Skip if data is missing
-                                    if (!seriesObj || !seriesObj.length) { return; }
-
-                                    // Use a safe index inside the available data
-                                    const safeIndex = Math.min(pData.index, seriesObj.length - 1);
-
-                                    if (
-                                        seriesObj[safeIndex] &&
-                                        util.isDefinedAndNotNull(seriesObj[safeIndex].tooltip) &&
-                                        util.isDefinedAndNotNull(pData.value)
-                                    ) {
-                                        let ttS = seriesObj[safeIndex].tooltip;
-                                        if (pRequireHTMLEscape !== false) {
-                                            ttS = util.escapeHTML(ttS);
-                                        }
-                                        div.append($("<div>").append(ttS));
-                                    }
-                                });
-                                return div[0].outerHTML;
-                            };
-                        }
-
-                        try {
-                            const chartContIDSel = pItemSel + "bbc",
-                                chartContID = chartContIDSel.replace("#", ""),
-                                chartCont = $("<div></div>");
-                            chartCont.attr("id", chartContID);
-
-                            $(pItemSel).append(chartCont);
-
-                            const bbData = {
-                                bindto: chartContIDSel,
-                                background: backJSON,
-                                title: {
-                                    text: chartTitle
-                                },
-                                size: {
-                                    height: pItemHeight
-                                },
-                                data: {
-                                    x: xName,
-                                    xFormat: xAxisTimeFormat,
-                                    columns: dataArr,
-                                    types: typesJSON,
-                                    groups: groupsArr,
-                                    colors: colorsJSON,
-                                    labels: dataLabels,
-                                    axes: axesJSON,
-                                    names: namesJSON,
-                                    onclick: function (pData) {
-                                        executeLink(pData);
-                                    }
-                                },
-                                pie: {
-                                    label: {
-                                        format: absoluteFormatting,
-                                        threshold: charThreshold
-                                    }
-                                },
-                                donut: {
-                                    label: {
-                                        format: absoluteFormatting,
-                                        threshold: charThreshold
-                                    }
-                                },
-                                line: {
-                                    step: {
-                                        type: lineStep
-                                    }
-                                },
-                                gauge: {
-                                    label: {
-                                        format: absoluteFormatting,
-                                        threshold: charThreshold,
-                                        extents: function (d) {
-                                            return gaugeAxisLabels ? d : null;
-                                        }
-                                    },
-                                    fullCircle: gaugeFullCircle,
-                                    min: gaugeMin,
-                                    max: gaugeMax,
-                                    type: gaugeType,
-                                    width: gaugeWidth,
-                                    title: gaugeTitle,
-                                    arc: {
-                                        minWidth: gaugeArcMinWidth
-                                    }
-                                },
-                                radar: {
-                                    direction: {
-                                        clockwise: true
-                                    }
-                                },
-                                subchart: {
-                                    show: showSubChart
-                                },
-                                zoom: {
-                                    type: zoomType,
-                                    enabled: zoomEnabled,
-                                    rescale: zoomRescale
-                                },
-                                transition: {
-                                    duration: transitionDuration
-                                },
-                                legend: {
-                                    show: legendShow,
-                                    position: legendPosition
-                                },
-                                tooltip: {
-                                    show: tooltipShow,
-                                    grouped: tooltipGrouped,
-                                    contents: ttContent
-                                },
-                                grid: {
-                                    x: {
-                                        show: gridX
-                                    },
-                                    y: {
-                                        show: gridY
-                                    }
-                                },
-                                point: {
-                                    show: showDataPoints
-                                },
-                                axis: {
-                                    rotated: rotateAxis,
-                                    x: {
-                                        show: xShow,
-                                        label: {
-                                            text: xLabel,
-                                            position: xAxisLabelPosition
-                                        },
-                                        type: xType,
-                                        tick: {
-                                            culling: {
-                                                max: xTickMaxNumber
-                                            },
-                                            autorotate: xTickAutoRotate,
-                                            rotate: xTickRotation,
-                                            multiline: xTickMultiline,
-                                            format: xTickTimeFormat,
-                                            fit: xTickFit
-                                        },
-                                        height: heightXAxis
-                                    },
-                                    y: {
-                                        label: {
-                                            text: yLabel,
-                                            position: yAxisLabelPosition
-                                        },
-                                        type: yType,
-                                        max: yMax,
-                                        min: yMin,
-                                        tick: {
-                                            culling: {
-                                                max: yCulling
-                                            },
-                                            format: function (d) {
-                                                return d + yUnit;
-                                            }
-                                        }
-                                    },
-                                    y2: {
-                                        show: y2Show,
-                                        label: {
-                                            text: y2Label,
-                                            position: yAxisLabelPosition
-                                        },
-                                        type: y2Type,
-                                        max: y2Max,
-                                        min: y2Min,
-                                        tick: {
-                                            culling: {
-                                                max: y2Culling
-                                            },
-                                            format: function (d) {
-                                                return d + y2Unit;
-                                            }
-                                        }
-                                    }
-                                },
-                                padding: chartPadding
-                            };
-
-                            apex.debug.info({
-                                fct: `${util.featureDetails.name} - drawChart`,
-                                finalChartData: bbData,
-                                featureDetails: util.featureDetails
-                            });
-
-                            // eslint-disable-next-line no-undef
-                            const chart = bb.generate(bbData);
-
-                            /* reset zoom on right click */
-                            if (zoomEnabled) {
-                                $(chartContIDSel).contextmenu(function (evt) {
-                                    evt.preventDefault();
-                                    chart.unzoom();
-                                });
+                        },
+                        y: {
+                            label: yLabel,
+                            log: yLog,
+                            max: yMax,
+                            min: yMin,
+                            unit: yUnit,
+                            tick: {
+                                maxNumber: yCulling
                             }
-
-                            /* execute resize */
-                            container.on("resize", function () {
-                                chart.resize({
-                                    height: pItemHeight
-                                });
-                            });
-                        } catch (e) {
-                            $(pItemSel).empty();
-                            util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                            apex.debug.error({
-                                fct: `${util.featureDetails.name} - drawChart`,
-                                msg: "Error while try to render chart",
-                                err: e,
-                                featureDetails: util.featureDetails
-                            });
+                        },
+                        y2: {
+                            label: y2Label,
+                            log: y2Log,
+                            max: y2Max,
+                            min: y2Min,
+                            unit: y2Unit,
+                            tick: {
+                                maxNumber: y2Culling
+                            }
+                        },
+                        zoom: {
+                            enabled: zoomEnabled,
+                            type: zoomType,
+                            rescale: zoomRescale,
+                            resetText: zoomResetText
                         }
-                    } else {
-                        util.noDataMessage.show(pItemSel, pDefaultConfig.noDataMessage);
-                    }
+                    };
+                    const safeRows = gateTooltipRows(pValuesData, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
+                    const pCon$ = $(pItemSel);
+                    // reuse the element if it already exists — otherwise create it
+                    const element = getOrCreateElement(pCon$, "rw-bida-item-chart", () => {
+                        showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    });
+                    // payload channels — the element applies its own defaults when
+                    // nothing is set; scalars stay reactive attributes
+                    element.setConfig(chartConfig);
+                    element.setData(safeRows);
+                    setAttrIfDefined(element, "item-height", pItemHeight);
                 } catch (e) {
-                    $(pItemSel).empty();
-                    util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                    apex.debug.error({
-                        fct: `${util.featureDetails.name} - drawChart`,
-                        msg: "Error while prepare data for chart",
-                        err: e,
-                        featureDetails: util.featureDetails
+                    showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    utils.logError({
+                        fct: "drawChart",
+                        msg: "Error while trying to render chart",
+                        err: e
                     });
                 }
-            }
-
-            /***********************************************************************
-             **
-             ** function to render d3JS analog clock
-             **
-             ***********************************************************************/
-            function drawClock(pItemSel, pItemHeight, pItemData, pItemConfig, pDefaultConfig) {
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawClock`,
+            };
+            // ---------------------------------------------------------------------------
+            // function to render d3JS analog clock
+            // ---------------------------------------------------------------------------
+            const drawClock = (pItemSel, pItemHeight, pItemData, pItemConfig, pDefaultConfig) => {
+                utils.logInfo({
+                    fct: "drawClock",
                     pItemSel: pItemSel,
                     pItemHeight: pItemHeight,
                     pItemData: pItemData,
                     pItemConfig: pItemConfig,
-                    pDefaultConfig: pDefaultConfig,
-                    featureDetails: util.featureDetails
+                    pDefaultConfig: pDefaultConfig
                 });
-
                 try {
-                    // eslint-disable-next-line no-undef
-                    const d3JS = d3;
-
-                    const pCon = $(pItemSel),
-                        clockID = $(pItemSel).attr("id") + "-clock",
-                        shadowID = $(pItemSel).attr("id") + "-shadow",
-                        clockIDSel = "#" + clockID,
-                        clockHandsID = $(pItemSel).attr("id") + "-clockhands",
-                        radians = 0.0174532925,
-                        secondHandBalance = 30,
-                        secondTickLength = -10,
-                        secondLabel = setObjectParameter(pItemConfig.secondLabel, pDefaultConfig.clockOptions.second.label, true),
-                        circleWidth = setObjectParameter(pItemConfig.circleWidth, pDefaultConfig.clockOptions.circle.width);
-
-                    let time = new Date(),
-                        filterUrl,
-                        diff = 0,
-                        shadows = setObjectParameter(pItemConfig.shadows, pDefaultConfig.clockOptions.shadows, true),
-                        hourHandLength,
-                        minuteHandLength,
-                        secondHandLength,
-                        secondTickStart,
-                        hourTickStart,
-                        hourTickLength,
-                        hourLabelRadius,
-                        hourLabelYOffset,
-                        hourLabelSize,
-                        secondLabelSize,
-                        clockLabelYOffset,
-                        clockLabel2YOffset,
-                        clockLabelFontSize,
-                        clockHandCoverSize,
-                        secondLabelRadius,
-                        secondLabelYOffset,
-                        svg,
-                        clockElements,
-                        hands,
-                        hourScale,
-                        minuteScale,
-                        secondScale,
-                        factor,
-                        handData,
-                        clockCircleRadius;
-
-                    /* disable shadows if no circle */
-                    if (circleWidth <= 0) {
-                        shadows = false;
-                    }
-
-                    /* function to get width and height of svg */
-                    const getSVGWidth = function () {
-                        return pCon.width();
-                    };
-
-                    const getSVGHeight = function () {
-                        return Math.floor(pItemHeight / 2) - 2;
-                    };
-
-                    /* get diff of local time and set time so set time of clock */
-                    if (util.isDefinedAndNotNull(pItemData) && util.isDefinedAndNotNull(pItemData.startDate)) {
-                        try {
-                            const givenTime = Date.parse(pItemData.startDate);
-                            diff = givenTime - time;
-                        } catch (e) {
-                            apex.debug.error({
-                                fct: `${util.featureDetails.name} - drawClock`,
-                                msg: "Error while try to parse clock date: itemData has to be an iso date. The local time will be used.",
-                                err: e,
-                                featureDetails: util.featureDetails
-                            });
-                        }
-                    }
-
-                    const formatLabelStr = function (pLabel) {
-                        let str = "";
-                        if (util.isDefinedAndNotNull(pLabel)) {
-                            const lang = apex.locale && apex.locale.getLanguage ? apex.locale.getLanguage() : undefined;
-                            str = pLabel.replace("#date#", formatDate(time, setObjectParameter(pItemConfig.dateFormat, pDefaultConfig.clockOptions.dateFormat)));
-                            str = str.replace("#time#", time.toLocaleTimeString(lang));
-                            str = util.cutString(str, 15);
-                        }
-                        return str;
-                    };
-
-                    /* render d3JS clock svg */
-                    const renderClock = function () {
-                        const factorChange = secondLabel ? 1.05 : 1.2;
-                        factor = Math.min(getSVGWidth() / 2, getSVGHeight() * factorChange - circleWidth / 3);
-                        hourScale = d3JS.scaleLinear().range([0, 330]).domain([0, 11]);
-                        minuteScale = d3JS.scaleLinear().range([0, 354]).domain([0, 59]);
-                        secondScale = d3JS.scaleLinear().range([0, 354]).domain([0, 59]);
-
-                        hourHandLength = factor * 0.35;
-                        minuteHandLength = factor * 0.55;
-                        secondHandLength = factor * 0.7;
-                        secondTickStart = factor * 0.7;
-                        hourTickStart = factor * 0.6;
-                        hourTickLength = factor * 0.1;
-                        hourLabelRadius = factor * 0.51;
-                        clockCircleRadius = factor * 0.75;
-                        secondLabelRadius = factor * 0.835 + circleWidth / 3;
-                        hourLabelSize = Math.max(Math.floor(factor * 0.12), 12);
-                        secondLabelSize = Math.max(Math.floor(factor * 0.1), 9);
-                        hourLabelYOffset = hourLabelSize / 2.15;
-                        secondLabelYOffset = secondLabelSize / 2.15;
-                        clockLabelFontSize = Math.floor(factor * 0.13);
-                        clockLabel2YOffset = factor * 0.3;
-                        clockLabelYOffset = -(factor * 0.3) + clockLabelFontSize;
-                        clockHandCoverSize = factor * 0.03 * setObjectParameter(pItemConfig.handsCoverSize, pDefaultConfig.clockOptions.hands.coverSize);
-
-                        handData = [
-                            {
-                                type: "hour",
-                                value: 0,
-                                length: -hourHandLength,
-                                scale: hourScale
-                            },
-                            {
-                                type: "minute",
-                                value: 0,
-                                length: -minuteHandLength,
-                                scale: minuteScale
-                            },
-                            {
-                                type: "second",
-                                value: 0,
-                                length: -secondHandLength,
-                                scale: secondScale,
-                                balance: secondHandBalance
-                            }
-                        ];
-
-                        /* update the time */
-                        const updateTime = function () {
-                            time = new Date();
-                            time.setMilliseconds(time.getMilliseconds() + diff);
-
-                            handData[0].value = (time.getHours() % 12) + time.getMinutes() / 60;
-                            handData[1].value = time.getMinutes();
-                            handData[2].value = time.getSeconds();
-                        };
-
-                        updateTime();
-
-                        if (!svg) {
-                            svg = d3JS.select(pItemSel).append("svg").attr("id", clockID).attr("class", "bida-clock-svg");
-                        }
-
-                        svg.attr("width", getSVGWidth()).attr("height", getSVGHeight() * 2);
-
-                        if (!clockElements) {
-                            clockElements = svg.append("g").attr("transform", "translate(" + getSVGWidth() / 2 + "," + getSVGHeight() + ")");
-
-                            /* define shadows */
-                            if (shadows) {
-                                defineSVGShadows(svg, shadowID, 2, 2, 1);
-                                filterUrl = "url(#" + shadowID + ")";
-                            }
-
-                            clockElements
-                                .append("g")
-                                .append("circle")
-                                .attr("class", "bida-clock-circle")
-                                .style("filter", filterUrl)
-                                .style("stroke", setObjectParameter(pItemConfig.circleColor, pDefaultConfig.clockOptions.circle.color))
-                                .style("stroke-width", circleWidth + "px")
-                                .style("fill", setObjectParameter(pItemConfig.circleFillColor, pDefaultConfig.clockOptions.circle.fillColor));
-
-                            clockElements
-                                .selectAll(".bida-clock-second-tick")
-                                .data(d3JS.range(0, 60))
-                                .enter()
-                                .append("line")
-                                .attr("class", "bida-clock-second-tick")
-                                .attr("x1", 0)
-                                .attr("x2", 0);
-
-                            clockElements
-                                .selectAll(".bida-clock-hour-tick")
-                                .data(d3JS.range(0, 12))
-                                .enter()
-                                .append("line")
-                                .attr("class", "bida-clock-hour-tick")
-                                .attr("x1", 0)
-                                .attr("x2", 0);
-
-                            clockElements
-                                .selectAll(".bida-clock-hour-label")
-                                .data(d3JS.range(3, 13, 3))
-                                .enter()
-                                .append("text")
-                                .attr("class", "bida-clock-hour-label")
-                                .attr("text-anchor", "middle");
-
-                            clockElements.append("text").attr("x", 0).attr("class", "bida-clock-label").attr("text-anchor", "middle");
-
-                            clockElements.append("text").attr("x", 0).attr("class", "bida-clock-label2").attr("text-anchor", "middle");
-
-                            if (secondLabel) {
-                                clockElements
-                                    .selectAll(".bida-clock-second-label")
-                                    .data(d3JS.range(5, 61, 5))
-                                    .enter()
-                                    .append("text")
-                                    .attr("class", "bida-clock-second-label")
-                                    .attr("text-anchor", "middle");
-                            }
-                        }
-
-                        clockElements.attr("transform", "translate(" + getSVGWidth() / 2 + "," + getSVGHeight() + ")");
-
-                        clockElements.selectAll(".bida-clock-circle").attr("x", 0).attr("y", 0).attr("r", clockCircleRadius);
-
-                        clockElements
-                            .selectAll(".bida-clock-second-tick")
-                            .attr("y1", secondTickStart)
-                            .attr("y2", secondTickStart + secondTickLength)
-                            .attr("transform", function (d) {
-                                return "rotate(" + secondScale(d) + ")";
-                            })
-                            .style("stroke", setObjectParameter(pItemConfig.secondTickColor, pDefaultConfig.clockOptions.second.tickColor));
-
-                        clockElements
-                            .selectAll(".bida-clock-hour-tick")
-                            .attr("y1", hourTickStart)
-                            .attr("y2", hourTickStart + hourTickLength)
-                            .attr("transform", function (d) {
-                                return "rotate(" + hourScale(d) + ")";
-                            })
-                            .style("stroke", setObjectParameter(pItemConfig.hourTickColor, pDefaultConfig.clockOptions.hour.tickColor));
-
-                        clockElements
-                            .selectAll(".bida-clock-hour-label")
-                            .attr("x", function (d) {
-                                return hourLabelRadius * Math.sin(hourScale(d) * radians);
-                            })
-                            .attr("y", function (d) {
-                                return -hourLabelRadius * Math.cos(hourScale(d) * radians) + hourLabelYOffset;
-                            })
-                            .text(function (d) {
-                                return d;
-                            })
-                            .style("font-size", hourLabelSize + "px")
-                            .style("fill", setObjectParameter(pItemConfig.hourLabelColor, pDefaultConfig.clockOptions.hour.labelColor));
-
-                        if (util.isDefinedAndNotNull(secondLabel)) {
-                            clockElements
-                                .selectAll(".bida-clock-second-label")
-                                .attr("x", function (d) {
-                                    return secondLabelRadius * Math.sin(secondScale(d) * radians);
-                                })
-                                .attr("y", function (d) {
-                                    return -secondLabelRadius * Math.cos(secondScale(d) * radians) + secondLabelYOffset;
-                                })
-                                .text(function (d) {
-                                    return d;
-                                })
-                                .style("font-size", secondLabelSize + "px")
-                                .style("fill", setObjectParameter(pItemConfig.secondLabelColor, pDefaultConfig.clockOptions.second.labelColor));
-                        }
-
-                        if (util.isDefinedAndNotNull(pItemData) && util.isDefinedAndNotNull(pItemData.label)) {
-                            const label = formatLabelStr(pItemData.label);
-                            clockElements
-                                .selectAll(".bida-clock-label")
-                                .text(label)
-                                .attr("y", clockLabelYOffset)
-                                .style("font-size", clockLabelFontSize + "px")
-                                .style("fill", setObjectParameter(pItemConfig.labelColor, pDefaultConfig.clockOptions.label.labelColor));
-                        }
-
-                        if (util.isDefinedAndNotNull(pItemData) && util.isDefinedAndNotNull(pItemData.label2)) {
-                            const label2 = formatLabelStr(pItemData.label2);
-                            clockElements
-                                .selectAll(".bida-clock-label2")
-                                .text(label2)
-                                .attr("y", clockLabel2YOffset)
-                                .style("font-size", clockLabelFontSize + "px")
-                                .style("fill", setObjectParameter(pItemConfig.labelColor2, pDefaultConfig.clockOptions.label.labelColor2));
-                        }
-
-                        if (!hands) {
-                            hands = clockElements.append("g").attr("id", clockHandsID);
-
-                            clockElements.append("g").append("circle").attr("class", "bida-clock-hands-cover");
-
-                            hands.selectAll("line").data(handData).enter().append("line");
-                        }
-
-                        clockElements
-                            .selectAll(".bida-clock-hands-cover")
-                            .attr("x", 0)
-                            .attr("y", 0)
-                            .attr("r", clockHandCoverSize)
-                            .style("fill", setObjectParameter(pItemConfig.handCoverFillColor, pDefaultConfig.clockOptions.hands.coverFillColor))
-                            .style("stroke", setObjectParameter(pItemConfig.handCoverStrokeColor, pDefaultConfig.clockOptions.hands.coverStrokeColor));
-
-                        hands
-                            .selectAll("line")
-                            .data(handData)
-                            .attr("class", function (d) {
-                                return "bida-clock-" + d.type + "-hand";
-                            })
-                            .attr("x1", 0)
-                            .attr("y1", function (d) {
-                                return d.balance ? d.balance : 0;
-                            })
-                            .attr("x2", 0)
-                            .attr("y2", function (d) {
-                                return d.length;
-                            })
-                            .attr("transform", function (d) {
-                                return "rotate(" + d.scale(d.value) + ")";
-                            })
-                            .style("stroke", setObjectParameter(pItemConfig.handColor, pDefaultConfig.clockOptions.hands.color));
-
-                        const moveHands = function () {
-                            if (hands) {
-                                hands
-                                    .selectAll("line")
-                                    .data(handData)
-                                    //.transition()
-                                    //.duration(250)
-                                    .attr("transform", function (d) {
-                                        return "rotate(" + d.scale(d.value) + ")";
-                                    });
-                            }
-
-                            if (clockElements) {
-                                if (util.isDefinedAndNotNull(pItemData) && util.isDefinedAndNotNull(pItemData.label)) {
-                                    const label = formatLabelStr(pItemData.label);
-                                    clockElements.selectAll(".bida-clock-label").text(label);
-                                }
-
-                                if (util.isDefinedAndNotNull(pItemData) && util.isDefinedAndNotNull(pItemData.label2)) {
-                                    const label2 = formatLabelStr(pItemData.label2);
-                                    clockElements.selectAll(".bida-clock-label2").text(label2);
-                                }
-                            }
-                        };
-
-                        const stopTicking = function () {
-                            if (timers.innerItemsIntervals && timers.innerItemsIntervals[clockIDSel]) {
-                                clearInterval(timers.innerItemsIntervals[clockIDSel]);
-                            }
-                        };
-
-                        const startTicking = function () {
-                            timers.innerItemsIntervals[clockIDSel] = setInterval(function () {
-                                if ($(clockIDSel).length === 0) {
-                                    clearInterval(timers.innerItemsIntervals[clockIDSel]);
-                                } else {
-                                    updateTime();
-                                    moveHands();
-                                }
-                            }, 1000);
-                        };
-
-                        stopTicking();
-                        startTicking();
-
-                        /* stop when tab is not active */
-                        document.addEventListener("visibilitychange", function () {
-                            if (document.hidden) {
-                                stopTicking();
-                            } else {
-                                startTicking();
-                            }
-                        });
-                    };
-
-                    renderClock();
-
-                    container.on("resize", function () {
-                        renderClock();
+                    // region config may be partial — the element's internal DEFAULTS
+                    // (js/items/clock.js) are the only standard defaults now; normalize
+                    // the nested groups so the resolution below never throws
+                    const regionClock = pDefaultConfig.clockOptions || {},
+                        regionHands = regionClock.hands || {},
+                        regionCircle = regionClock.circle || {},
+                        regionHour = regionClock.hour || {},
+                        regionSecond = regionClock.second || {},
+                        regionLabel = regionClock.label || {};
+                    // thin adapter: delegate to the <rw-bida-item-clock> web component.
+                    // The element itself owns rendering, reactivity, defaults and lifecycle
+                    // (see js/items/clock.js); this function only bridges the
+                    // itemConfig/pDefaultConfig/itemData shapes to reactive attributes.
+                    const pCon$ = $(pItemSel);
+                    // reuse the element if it already exists — otherwise create it
+                    const element = getOrCreateElement(pCon$, "rw-bida-item-clock", () => {
+                        showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
                     });
+                    // reactive attributes — set only when defined; the element applies
+                    // its internal defaults when an attribute is absent
+                    setAttrIfDefined(element, "item-height", pItemHeight);
+                    setAttrIfDefined(element, "start-date", pItemData && pItemData.startDate);
+                    setAttrIfDefined(element, "label", pItemData && pItemData.label);
+                    setAttrIfDefined(element, "label-2", pItemData && pItemData.label2);
+                    setAttrIfDefined(element, "date-format", setObjectParameter(pItemConfig.dateFormat, regionClock.dateFormat));
+                    setAttrIfDefined(element, "shadows", setObjectParameter(pItemConfig.shadows, regionClock.shadows, true));
+                    setAttrIfDefined(element, "second-label", setObjectParameter(pItemConfig.secondLabel, regionSecond.label, true));
+                    setAttrIfDefined(element, "circle-width", setObjectParameter(pItemConfig.circleWidth, regionCircle.width));
+                    setAttrIfDefined(element, "circle-color", setObjectParameter(pItemConfig.circleColor, regionCircle.color));
+                    setAttrIfDefined(element, "circle-fill-color", setObjectParameter(pItemConfig.circleFillColor, regionCircle.fillColor));
+                    setAttrIfDefined(element, "hands-cover-size", setObjectParameter(pItemConfig.handsCoverSize, regionHands.coverSize));
+                    setAttrIfDefined(element, "hand-cover-fill-color", setObjectParameter(pItemConfig.handCoverFillColor, regionHands.coverFillColor));
+                    setAttrIfDefined(element, "hand-cover-stroke-color", setObjectParameter(pItemConfig.handCoverStrokeColor, regionHands.coverStrokeColor));
+                    setAttrIfDefined(element, "hand-color", setObjectParameter(pItemConfig.handColor, regionHands.color));
+                    setAttrIfDefined(element, "hour-hand-color", setObjectParameter(pItemConfig.hourHandColor || pItemConfig.handColor, regionHands.hourColor || regionHands.color));
+                    setAttrIfDefined(element, "minute-hand-color", setObjectParameter(pItemConfig.minuteHandColor || pItemConfig.handColor, regionHands.minuteColor || regionHands.color));
+                    setAttrIfDefined(element, "second-hand-color", setObjectParameter(pItemConfig.secondHandColor || pItemConfig.handColor, regionHands.secondColor || regionHands.color));
+                    setAttrIfDefined(element, "second-tick-color", setObjectParameter(pItemConfig.secondTickColor, regionSecond.tickColor));
+                    setAttrIfDefined(element, "hour-tick-color", setObjectParameter(pItemConfig.hourTickColor, regionHour.tickColor));
+                    setAttrIfDefined(element, "hour-label-color", setObjectParameter(pItemConfig.hourLabelColor, regionHour.labelColor));
+                    setAttrIfDefined(element, "second-label-color", setObjectParameter(pItemConfig.secondLabelColor, regionSecond.labelColor));
+                    setAttrIfDefined(element, "label-color", setObjectParameter(pItemConfig.labelColor, regionLabel.labelColor));
+                    setAttrIfDefined(element, "label-color-2", setObjectParameter(pItemConfig.labelColor2, regionLabel.labelColor2));
                 } catch (e) {
-                    $(pItemSel).empty();
-                    util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                    apex.debug.error({
-                        fct: `${util.featureDetails.name} - drawClock`,
-                        msg: "Error while try to render clock",
-                        err: e,
-                        featureDetails: util.featureDetails
+                    showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    utils.logError({
+                        fct: "drawClock",
+                        msg: "Error while trying to render clock",
+                        err: e
                     });
                 }
-            }
+            };
 
-            /***********************************************************************
-             **
-             ** function to draw a calendar
-             **
-             ***********************************************************************/
-            function drawCalendar(pItemSel, pItemHeight, pItemData, pItemConfig, pDefaultConfig, pOversize, pIsSafeItem) {
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawCalendar`,
+            // ---------------------------------------------------------------------------
+            // function to draw a calendar — thin adapter: delegates to the
+            // <rw-bida-item-calendar> web component. The element itself owns the
+            // FullCalendar instantiation, reactivity and lifecycle (see
+            // js/items/calendar.js); this function only resolves the config
+            // precedence (per-item itemConfig → region calendar config → hardcoded
+            // defaults, via setObjectParameter), resolves the host locale + today
+            // label, runs every HTML-bearing event field through the escape/sanitize
+            // gate and hands the resolved options to the element as attributes.
+            // ---------------------------------------------------------------------------
+            const drawCalendar = (pItemSel, pItemHeight, pItemData, pItemConfig, pDefaultConfig, pOversize, pIsSafeItem) => {
+                utils.logInfo({
+                    fct: "drawCalendar",
                     pItemSel: pItemSel,
                     pItemHeight: pItemHeight,
                     pItemData: pItemData,
                     pItemConfig: pItemConfig,
                     pDefaultConfig: pDefaultConfig,
                     pOversize: pOversize,
-                    pIsSafeItem: pIsSafeItem,
-                    featureDetails: util.featureDetails
+                    pIsSafeItem: pIsSafeItem
                 });
-
-                const pCon = $(pItemSel),
-                    calendarID = pCon.attr("id") + "-calendar";
-
-                const calendarCon = $("<div></div>");
-                calendarCon.addClass("bida-calendar");
-                calendarCon.attr("id", calendarID);
-
-                pCon.append(calendarCon);
-
-                const eventLimit = setObjectParameter(pItemConfig.eventLimitPerDay, pDefaultConfig.calendarOptions.eventLimitPerDay),
-                    displayTime = setObjectParameter(pItemConfig.displayTime, pDefaultConfig.calendarOptions.displayTime, true),
-                    hours12 = setObjectParameter(pItemConfig.hours12, pDefaultConfig.calendarOptions.hours12, true),
-                    timeGridStartTime = setObjectParameter(pItemConfig.timeGridStartTime, pDefaultConfig.calendarOptions.timeGridStartTime);
-
-                let viewType = setObjectParameter(pItemConfig.viewType, pDefaultConfig.calendarOptions.viewType),
-                    locale = apex.locale && apex.locale.getLanguage ? apex.locale.getLanguage() : undefined,
-                    stickyHeaderDates = setObjectParameter(pItemConfig.stickyHeaderDates, pDefaultConfig.calendarOptions.stickyHeaderDates);
-
-                if (stickyHeaderDates === "true") {
-                    stickyHeaderDates = true;
-                }
-
-                if (stickyHeaderDates === "false") {
-                    stickyHeaderDates = false;
-                }
-
-                /* workaround for 24:00 instead of 00:00*/
-                if (!hours12 && locale === "en") {
-                    locale = "en-bz";
-                }
-
-                const defaultDateFormat = {
-                    month: "2-digit",
-                    year: "2-digit",
-                    day: "2-digit",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    hour12: hours12,
-                    locale: locale
-                };
-
-                const possbileTypes = ["dayGridMonth", "dayGridWeek", "timeGridWeek", "listWeek", "listMonth", "listDay"];
-
-                if (possbileTypes.indexOf(viewType) < 0) {
-                    viewType = "dayGridMonth";
-                }
-
-                // eslint-disable-next-line no-undef
-                const fullCalendar = FullCalendar;
-
-                const calendarEl = document.getElementById(calendarID);
-                const calendar = new fullCalendar.Calendar(calendarEl, {
-                    height: pItemHeight,
-                    events: pItemData,
-                    displayEventTime: displayTime,
-                    initialView: viewType,
-                    eventDisplay: "block",
-                    stickyHeaderDates: stickyHeaderDates,
-                    eventMouseEnter: function (info) {
-                        if (info.event && info.event._def) {
-                            const def = info.event._def;
-                            if (def.extendedProps && def.extendedProps.link) {
-                                $(info.el).css("cursor", "pointer");
-                            }
+                try {
+                    // resolve the calendar options with the same precedence as the
+                    // legacy inline renderer did — the element receives the fully
+                    // resolved options and only owns the rendering
+                    const eventLimit = setObjectParameter(pItemConfig.eventLimitPerDay, pDefaultConfig.calendarOptions.eventLimitPerDay),
+                        displayTime = setObjectParameter(pItemConfig.displayTime, pDefaultConfig.calendarOptions.displayTime, true),
+                        hours12 = setObjectParameter(pItemConfig.hours12, pDefaultConfig.calendarOptions.hours12, true),
+                        timeGridStartTime = setObjectParameter(pItemConfig.timeGridStartTime, pDefaultConfig.calendarOptions.timeGridStartTime),
+                        viewType = setObjectParameter(pItemConfig.viewType, pDefaultConfig.calendarOptions.viewType);
+                    // apex.locale is only available on 21.2 — legacy guarded check,
+                    // without a host the element falls back to its own defaults
+                    const locale = apex.locale && apex.locale.getLanguage ? apex.locale.getLanguage() : undefined;
+                    // host messages for the toolbar buttons — bare apex calls
+                    // (same as legacy); getApexMessage logs an error when a
+                    // message is not registered (it must be added to the APEX
+                    // app messages); without a host the bare call throws and the
+                    // catch below shows the item error message
+                    const todayLabel = utils.getApexMessage("APEX.DATEPICKER.TODAY"),
+                        nextMonthLabel = utils.getApexMessage("APEX.DATEPICKER.NEXT_MONTH"),
+                        prevMonthLabel = utils.getApexMessage("APEX.DATEPICKER.PREVIOUS_MONTH");
+                    // the element applies the en-bz locale workaround and the
+                    // viewType validation itself — the adapter passes the resolved
+                    // raw values
+                    const calendarConfig = {
+                        eventLimitPerDay: eventLimit,
+                        displayTime: displayTime,
+                        hours12: hours12,
+                        timeGridStartTime: timeGridStartTime,
+                        viewType: viewType,
+                        locale: locale,
+                        todayLabel: todayLabel,
+                        nextMonthLabel: nextMonthLabel,
+                        prevMonthLabel: prevMonthLabel
+                    };
+                    // gate the HTML-bearing event fields per event — the gate stays
+                    // here in the engine; the element renders the given HTML as-is.
+                    // FullCalendar moves unknown top-level event properties into
+                    // extendedProps, so both shapes are gated robustly.
+                    const safeEvents = Array.isArray(pItemData) ? pItemData.map((eventData) => {
+                        const safeEvent = Object.assign({}, eventData);
+                        if (utils.isDefinedAndNotNull(safeEvent.title)) {
+                            safeEvent.title = escapeOrSanitizeHTML(safeEvent.title, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
                         }
-
-                        const html = $("<div></div>");
-                        html.addClass("bida-calendar-event-tt");
-
-                        const title = $("<b></b>");
-                        title.addClass("bida-calendar-event-tt-title");
-                        const htmlStr = escapeOrSanitizeHTML(info.event.title, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                        if (util.isDefinedAndNotNull(htmlStr)) {
-                            title.append(htmlStr);
-                            html.append(title);
-                            html.append("<br>");
+                        if (utils.isDefinedAndNotNull(safeEvent.details)) {
+                            safeEvent.details = escapeOrSanitizeHTML(safeEvent.details, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
                         }
-
-                        const subTitle = $("<div></div>");
-                        subTitle.addClass("bida-calendar-event-tt-subtitle");
-
-                        const subTitleIcon = $("<span></span>");
-                        subTitleIcon.addClass("fa fa-clock-o");
-                        subTitleIcon.addClass("bida-calendar-event-tt-icon");
-                        subTitle.append(subTitleIcon);
-
-                        const subTitleDateText = $("<span></span>");
-                        subTitleDateText.addClass("bida-calendar-event-tt-date");
-                        subTitleDateText.append(" ");
-                        subTitleDateText.append(fullCalendar.formatDate(info.event.start, defaultDateFormat));
-                        if (util.isDefinedAndNotNull(info.event.end)) {
-                            subTitleDateText.append(" - ");
-                            subTitleDateText.append(fullCalendar.formatDate(info.event.end, defaultDateFormat));
+                        if (safeEvent.extendedProps && utils.isDefinedAndNotNull(safeEvent.extendedProps.details)) {
+                            safeEvent.extendedProps = Object.assign({}, safeEvent.extendedProps);
+                            safeEvent.extendedProps.details = escapeOrSanitizeHTML(safeEvent.extendedProps.details, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
                         }
-                        subTitle.append(subTitleDateText);
-
-                        html.append(subTitle);
-
-                        if (util.isDefinedAndNotNull(info.event.extendedProps.details)) {
-                            const str = escapeOrSanitizeHTML(info.event.extendedProps.details, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                            if (util.isDefinedAndNotNull(str)) {
-                                const span = $("<div></div>");
-                                span.addClass("bida-calendar-event-tt-content");
-                                span.append(str);
-                                html.append(span);
-                            }
-                        }
-
-                        util.tooltip.show(html);
-                        util.tooltip.setPosition(info.jsEvent);
-                    },
-                    eventMouseLeave: function () {
-                        util.tooltip.hide();
-                    },
-                    eventClick: function (ev) {
-                        ev.jsEvent.preventDefault();
-                        if (ev.event && ev.event._def) {
-                            const def = ev.event._def;
-                            if (def.extendedProps && def.extendedProps.link) {
-                                util.link(def.extendedProps.link, def.extendedProps.linkTarget);
-                            } else {
-                                if (def.extendedProps) {
-                                    util.link(def.url, def.extendedProps.linkTarget);
-                                } else {
-                                    util.link(def.url);
-                                }
-                            }
-                        }
-                        util.tooltip.hide();
-                    },
-                    dayMaxEventRows: eventLimit,
-                    eventContent: function (ev) {
-                        const str = escapeOrSanitizeHTML(ev.event.title, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                        return { html: str };
-                    },
-                    allDaySlot: false,
-                    nowIndicator: true,
-                    views: {
-                        dayGrid: {}
-                    },
-                    eventTimeFormat: {
-                        hour: defaultDateFormat.hour,
-                        minute: defaultDateFormat.minute,
-                        hour12: defaultDateFormat.hour12
-                    },
-                    scrollTime: timeGridStartTime,
-                    slotLabelFormat: {
-                        hour: defaultDateFormat.hour,
-                        minute: defaultDateFormat.minute,
-                        hour12: defaultDateFormat.hour12
-                    }
-                });
-
-                calendar.setOption("locale", locale);
-                calendar.changeView(viewType);
-
-                calendar.render();
-
-                if (pOversize !== true) {
-                    calendarCon.css("height", pItemHeight);
-                    calendarCon.addClass("bida-item-div-overflow");
-                    overFlowStyling(calendarCon);
+                        return safeEvent;
+                    }) : [];
+                    const pCon$ = $(pItemSel);
+                    // reuse the element if it already exists — otherwise create it
+                    const element = getOrCreateElement(pCon$, "rw-bida-item-calendar", () => {
+                        showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    });
+                    // payload channels — the element applies its own defaults when
+                    // nothing is set; scalars stay reactive attributes
+                    element.setConfig(calendarConfig);
+                    element.setData(safeEvents);
+                    setAttrIfDefined(element, "item-height", pItemHeight);
+                    setAttrIfDefined(element, "oversize", pOversize);
+                } catch (e) {
+                    showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    utils.logError({
+                        fct: "drawCalendar",
+                        msg: "Error while trying to render calendar",
+                        err: e
+                    });
                 }
-
-                container.on("resize", function () {
-                    calendar.render();
-                });
-            }
-
-            /***********************************************************************
-             **
-             ** function to draw a note editor
-             **
-             ***********************************************************************/
-            function drawNoteEditor(pItemID, pItemSel, pItemHeight, pItemData, pItemConfig, pDefaultConfig, pOversize, pIsSafeItem) {
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawNoteEditor`,
+            };
+            // ---------------------------------------------------------------------------
+            // function to draw a note editor
+            // ---------------------------------------------------------------------------
+            // ---------------------------------------------------------------------------
+            // function to render the note (Pell rich text) editor — thin adapter: delegates
+            // to the <rw-bida-item-note> web component. The element itself owns the editor
+            // (pell init, actions, content injection, height handling — see
+            // js/items/note.js); this function only extracts the legacy itemData shape,
+            // runs the content through the escape/sanitize gate and hands the save-action
+            // host config (ajaxID, items2Submit, errorMessage, region container selector,
+            // item identity) to the element via the payload channels.
+            // ---------------------------------------------------------------------------
+            const drawNoteEditor = (pItemID, pItemSel, pItemHeight, pItemData, pDefaultConfig, pIsSafeItem) => {
+                utils.logInfo({
+                    fct: "drawNoteEditor",
                     pItemID: pItemID,
                     pItemSel: pItemSel,
                     pItemHeight: pItemHeight,
                     pItemData: pItemData,
-                    pItemConfig: pItemConfig,
                     pDefaultConfig: pDefaultConfig,
-                    pOversize: pOversize,
-                    pIsSafeItem: pIsSafeItem,
-                    featureDetails: util.featureDetails
+                    pIsSafeItem: pIsSafeItem
                 });
-
-                const item$ = $(pItemSel),
-                    noteID = item$.attr("id") + "-note";
-
-                const noteCon = $("<div></div>");
-                noteCon.addClass("bida-note");
-                noteCon.attr("id", noteID);
-                noteCon.css("height", pItemHeight);
-
-                item$.append(noteCon);
-
-                const savebtnID = noteID + "-save",
-                    selectClass = "pell-button-c-select";
-
-                function disableSaveButton() {
-                    $("#" + savebtnID)
-                        .parent()
-                        .addClass("pell-button-disabled");
+                try {
+                    const pCon$ = $(pItemSel);
+                    // reuse the element if it already exists — otherwise create it
+                    const element = getOrCreateElement(pCon$, "rw-bida-item-note", () => {
+                        showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    });
+                    // legacy itemData shape: {text: ...} object or plain string — extract
+                    // here and run the HTML through the escape/sanitize gate (the gate
+                    // stays in the engine; the element renders the given HTML as-is)
+                    const str = pItemData && typeof pItemData === "object" ? pItemData.text : pItemData;
+                    const safeContent = escapeOrSanitizeHTML(str, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
+                    // payload channels — the save action's host config is plain JSON-safe
+                    // data; scalars stay reactive attributes
+                    element.setConfig({
+                        itemID: pItemID,
+                        itemSel: pItemSel,
+                        containerSel: containerIDSel,
+                        ajaxID: pAjaxID,
+                        items2Submit: pDefaultConfig.items2Submit,
+                        errorMessage: pDefaultConfig.errorMessage
+                    });
+                    element.setData(safeContent);
+                    setAttrIfDefined(element, "item-height", pItemHeight);
+                } catch (e) {
+                    showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    utils.logError({
+                        fct: "drawNoteEditor",
+                        msg: "Error while trying to render note editor",
+                        err: e
+                    });
                 }
-
-                const highlightArr = [],
-                    colors = ["#000", "#f77272", "#f7f772", "#8af772", "#72aef7", "#c672f7"];
-
-                highlightArr.push(`<select class="${selectClass}" onchange="$('#${noteID}').trigger('colorchange', this.value );">`);
-                colors.forEach(function (element) {
-                    highlightArr.push(`<option value="${element}" style="color:${element};">&#9632;</option>`);
-                });
-                highlightArr.push("</select>");
-
-                pell.init({
-                    element: document.getElementById(noteID),
-                    onChange: function () {
-                        $("#" + savebtnID)
-                            .parent()
-                            .removeClass("pell-button-disabled");
-                    },
-                    defaultParagraphSeparator: "p",
-                    styleWithCSS: false,
-                    classes: {
-                        actionbar: "pell-actionbar",
-                        button: "pell-button",
-                        content: "pell-content",
-                        selected: "pell-button-selected"
-                    },
-                    actions: [
-                        {
-                            name: "Save",
-                            icon: '<i id="' + savebtnID + '" class="fa fa-save-as pell-button-c"></i>',
-                            title: "Save",
-                            result: function () {
-                                const content = noteCon.find(".pell-content");
-                                util.loader.start(pItemSel);
-                                disableSaveButton();
-
-                                const clob = content.html();
-                                const chunkArr = util.splitString2Array(clob);
-                                const submitItems = pDefaultConfig.items2Submit;
-                                apex.server.plugin(
-                                    pAjaxID,
-                                    {
-                                        pageItems: submitItems,
-                                        x01: "noteUpload",
-                                        x02: pItemID,
-                                        f01: chunkArr
-                                    },
-                                    {
-                                        dataType: "text",
-                                        success: function () {
-                                            util.loader.stop(pItemSel);
-                                            container.trigger("shortnotesaved", {
-                                                itemID: pItemID,
-                                                itemSel: pItemSel,
-                                                clob: clob
-                                            });
-                                            apex.debug.info({
-                                                fct: `${util.featureDetails.name} - drawNoteEditor`,
-                                                msg: "Upload successful.",
-                                                featureDetails: util.featureDetails
-                                            });
-                                        },
-                                        error: function (jqXHR, textStatus, errorThrown) {
-                                            util.loader.stop(pItemSel);
-                                            apex.message.clearErrors();
-                                            apex.message.showErrors([
-                                                {
-                                                    type: "error",
-                                                    location: ["page"],
-                                                    message: pDefaultConfig.errorMessage,
-                                                    unsafe: false
-                                                }
-                                            ]);
-                                            apex.debug.info({
-                                                fct: `${util.featureDetails.name} - drawNoteEditor`,
-                                                msg: "Error while try to upload NoteEditor Content",
-                                                jqXHR: jqXHR,
-                                                textStatus: textStatus,
-                                                errorThrown: errorThrown,
-                                                featureDetails: util.featureDetails
-                                            });
-                                        }
-                                    }
-                                );
-                            }
-                        },
-                        {
-                            name: "Undo",
-                            icon: '<i class="fa fa-undo pell-button-c"></i>',
-                            title: "Undo",
-                            result: function () {
-                                pell.exec("undo", true);
-                            }
-                        },
-                        {
-                            name: "Redo",
-                            icon: '<i class="fa fa-repeat pell-button-c"></i>',
-                            title: "Redo",
-                            result: function () {
-                                pell.exec("redo", true);
-                            }
-                        },
-                        {
-                            name: "bold",
-                            icon: '<i class="fa fa-bold pell-button-c"></i>',
-                            title: "Bold"
-                        },
-                        {
-                            name: "italic",
-                            icon: '<i class="fa fa-italic pell-button-c"></i>',
-                            title: "Italic"
-                        },
-                        {
-                            name: "underline",
-                            icon: '<i class="fa fa-underline pell-button-c"></i>',
-                            title: "Underline"
-                        },
-                        {
-                            name: "strikethrough",
-                            icon: '<i class="fa fa-strikethrough pell-button-c"></i>',
-                            title: "Strikethrough"
-                        },
-                        {
-                            name: "heading1",
-                            icon: '<i class="fa fa-header pell-button-c"><sub>1</sub></i>',
-                            title: "Heading 1"
-                        },
-                        {
-                            name: "heading2",
-                            icon: '<i class="fa fa-header pell-button-c"><sub>2</sub></i>',
-                            title: "Heading 2"
-                        },
-                        {
-                            name: "paragraph",
-                            icon: '<i class="fa fa-paragraph pell-button-c"></i>'
-                        },
-                        {
-                            name: "olist",
-                            icon: '<i class="fa fa-list-ol pell-button-c"></i>',
-                            title: "Ordered List"
-                        },
-                        {
-                            name: "ulist",
-                            icon: '<i class="fa fa-list-ul pell-button-c"></i>',
-                            title: "Unordered List"
-                        },
-                        {
-                            name: "checkbox",
-                            icon: '<i class="fa fa-check-square-o pell-button-c"></i>',
-                            title: "checkbox",
-                            result: function () {
-                                pell.exec("insertHTML", `<div><i class="fa fa-square-o" onmousedown="$(this).toggleClass(['fa-check-square-o', 'fa-square-o']);"> </i></div>`);
-                            }
-                        },
-                        {
-                            name: "resetformat",
-                            icon: '<i class="fa fa-eraser pell-button-c"></i>',
-                            title: "Remove Format",
-                            result: function () {
-                                pell.exec("removeFormat", true);
-                            }
-                        },
-                        {
-                            name: "highlight",
-                            icon: highlightArr.join(""),
-                            title: "Highlight",
-                            result: function () {
-                                return;
-                            }
-                        }
-                    ]
-                });
-
-                noteCon.on("colorchange", function (event, data) {
-                    // remove hilite when black is selected
-                    if (data === "#000") {
-                        pell.exec("hiliteColor", "#fff");
-                    } else {
-                        pell.exec("hiliteColor", data);
-                    }
-                });
-
-                let str;
-                if (pItemData && typeof pItemData === "object") {
-                    str = pItemData.text;
-                } else {
-                    str = pItemData;
-                }
-
-                str = escapeOrSanitizeHTML(str, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-
-                const content = noteCon.find(".pell-content");
-                const setHeight = function () {
-                    const actionBarHeight = noteCon.find(".pell-actionbar").height();
-                    content.css("height", noteCon.height() - actionBarHeight);
-                };
-
-                content.html(str);
-                setHeight();
-                disableSaveButton();
-                noteCon.find(".pell-button").removeAttr("title");
-
-                container.on("resize", function () {
-                    setHeight();
-                });
-            }
-
-            /***********************************************************************
-             **
-             ** function to render d3JS calendar heatmap
-             **
-             ***********************************************************************/
-            function drawCalendarHeatmap(pItemSel, pItemHeight, pConfigData, pValuesData, pDefaultConfig, pIsSafeItem) {
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawCalendarHeatmap`,
+            };
+            // ---------------------------------------------------------------------------
+            // function to render d3JS calendar heatmap — thin adapter: delegates to
+            // the <rw-bida-item-calendarheatmap> web component. The element itself
+            // owns the d3 rendering and reactivity (see
+            // js/items/calendarHeatmap.js); this function only resolves the locale
+            // options (the legacy guarded apex.locale.getSettings check), runs every
+            // HTML-bearing tooltip field through the escape/sanitize gate and hands
+            // the resolved values to the element as attributes.
+            // ---------------------------------------------------------------------------
+            const drawCalendarHeatmap = (pItemSel, pItemHeight, pConfigData, pValuesData, pDefaultConfig, pIsSafeItem) => {
+                utils.logInfo({
+                    fct: "drawCalendarHeatmap",
                     pItemSel: pItemSel,
                     pItemHeight: pItemHeight,
                     pConfigData: pConfigData,
-                    pValuesData: pValuesData,
-                    featureDetails: util.featureDetails
+                    pValuesData: pValuesData
                 });
-
-                // apex.locale is only available on 21.2 so this is the en fallback
-                let startOfWeek = "sunday",
-                    localeDays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-                    localeMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-                // check if the all needed apex.locale api's are available
-                if (typeof apex.locale.getSettings === "function" && apex.locale.getSettings().calendar && apex.locale.getSettings().calendar.startOfWeek) {
-                    localeMonths = apex.locale.getAbbrevMonthNames();
-                    localeDays = apex.locale.getAbbrevDayNames();
-                    startOfWeek = apex.locale.getSettings().calendar.startOfWeek;
-                }
-
-                // eslint-disable-next-line no-undef
-                const d3JS = d3;
-
-                const dataMap = new Map(),
-                    item$ = $(pItemSel),
-                    calendarContainerID = item$.attr("id") + "-cheatmap",
-                    calendarContainerSel = "#" + calendarContainerID,
-                    date = new Date(),
-                    defaultCellColor = "#efefef",
-                    curMonth = date.getMonth(),
-                    startDate = new Date(date.getFullYear() - 1, curMonth + 1, 1),
-                    endDate = new Date(date.getFullYear(), curMonth + 1, 1),
-                    monthst1 = localeMonths.slice(curMonth + 1),
-                    monthst2 = localeMonths.slice(0, curMonth + 1),
-                    months = monthst1.concat(monthst2);
-
-                let startMonday = false,
-                    week = d3JS.timeSunday;
-
-                if (startOfWeek === "monday") {
-                    startMonday = true;
-                    week = d3JS.timeMonday;
-                }
-
-                pValuesData.forEach((element) => {
-                    if (element.date) {
-                        dataMap.set(element.date.substr(0, 10), element);
+                try {
+                    // apex.locale only exists on 21.2+ — the adapter only sends
+                    // host-resolved values here; when the API is missing the
+                    // element's internal DEFAULTS (English fallback — the single
+                    // source of truth, js/items/calendarHeatmap.js) fill the gap
+                    const heatmapConfig = {};
+                    // check if the all needed apex.locale api's are available
+                    if (typeof apex.locale.getSettings === "function" && apex.locale.getSettings().calendar && apex.locale.getSettings().calendar.startOfWeek) {
+                        heatmapConfig.startOfWeek = apex.locale.getSettings().calendar.startOfWeek;
+                        heatmapConfig.localeMonths = apex.locale.getAbbrevMonthNames();
+                        heatmapConfig.localeDays = apex.locale.getAbbrevDayNames();
                     }
-                });
-
-                const calendarContainer = $("<div>");
-                calendarContainer.attr("id", calendarContainerID);
-                calendarContainer.css("height", pItemHeight);
-                item$.append(calendarContainer);
-
-                const renderHeatMap = function () {
-                    calendarContainer.empty();
-
-                    const width = item$.width(),
-                        cellSize = width / 53 - 40 / 53,
-                        cellHeight = pItemHeight / 7 - 20 / 7,
-                        axisCorrect = 40;
-
-                    let marginCorrent = 4;
-
-                    if (width <= 640) {
-                        marginCorrent = 2;
-                    } else if (width <= 450) {
-                        marginCorrent = 1;
-                    }
-
-                    const svg = d3JS
-                        .select(calendarContainerSel)
-                        .selectAll("svg")
-                        .data(d3JS.range(date.getFullYear(), date.getFullYear() + 1))
-                        .enter()
-                        .append("svg")
-                        .attr("viewBox", `0 0 ${width} ${pItemHeight}`)
-                        .attr("width", "100%")
-                        .attr("height", "100%")
-                        .attr("class", "bida-calendar-heatmap-calendar")
-                        .append("g")
-                        .attr("transform", `translate(${(width - cellSize * 53) / 2 + 10}, 15)`);
-
-                    svg.append("g")
-                        .attr("fill", defaultCellColor)
-                        .attr("stroke", "transparent")
-                        .attr("stroke-width", "0.1px")
-                        .selectAll("rect")
-                        .data(d3JS.timeDays(startDate, endDate))
-                        .enter()
-                        .append("rect")
-                        .attr("rx", 3)
-                        .attr("ry", 3)
-                        .attr("class", "bida-calendar-heatmap-day")
-                        .attr("width", cellSize - marginCorrent)
-                        .attr("height", cellHeight - marginCorrent)
-                        .attr("transform", `translate(${marginCorrent / 3}, ${marginCorrent / 3})`)
-                        .attr("x", function (d) {
-                            return week.count(startDate, d) * cellSize + marginCorrent / 4;
-                        })
-                        .attr("y", function (d) {
-                            if (startMonday) {
-                                return ((d.getDay() + 6) % 7) * cellHeight + marginCorrent / 4;
-                            }
-                            return d.getDay() * cellHeight;
-                        })
-                        .datum(d3JS.timeFormat("%Y-%m-%d"))
-                        .attr("fill", function (d) {
-                            const entry = dataMap.get(d);
-                            if (entry) {
-                                return entry.color || defaultCellColor;
-                            }
-                        });
-
-                    const allDays = calendarContainer.find(".bida-calendar-heatmap-day");
-                    $.each(allDays, function () {
-                        const day = $(this)[0];
-                        if (day.hasAttribute("fill")) {
-                            d3JS.select(day)
-                                .on("mouseover", function (event, d) {
-                                    const entry = dataMap.get(d);
-                                    if (entry) {
-                                        const div = $("<div>"),
-                                            title = $("<div>"),
-                                            tooltip = $("<div>");
-
-                                        div.addClass("bida-calendar-heatmap-tt");
-
-                                        const b = $("<b>");
-                                        b.text(`${formatDate(entry.date)}: `);
-
-                                        const span = $("<span>");
-                                        span.text(entry.value);
-
-                                        title.append(b);
-                                        title.append(span);
-                                        div.append(title);
-
-                                        if (util.isDefinedAndNotNull(entry.tooltip)) {
-                                            const ttStr = escapeOrSanitizeHTML(entry.tooltip, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                                            tooltip.html(ttStr);
-                                            div.append(tooltip);
-                                        }
-
-                                        util.tooltip.show(div[0].outerHTML);
-                                    }
-                                })
-                                .on("mouseout", function () {
-                                    util.tooltip.hide();
-                                })
-                                .on("mousemove", function (event) {
-                                    util.tooltip.setPosition(event);
-                                })
-                                .on("click", function (event, d) {
-                                    const entry = dataMap.get(d);
-                                    if (entry && util.isDefinedAndNotNull(entry.link)) {
-                                        util.link(entry.link, entry.linkTarget);
-                                    }
-                                });
-                        }
+                    const safeRows = gateTooltipRows(pValuesData, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
+                    const pCon$ = $(pItemSel);
+                    // reuse the element if it already exists — otherwise create it
+                    const element = getOrCreateElement(pCon$, "rw-bida-item-calendarheatmap", () => {
+                        showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
                     });
-
-                    svg.append("g")
-                        .attr("fill", "none")
-                        .attr("stroke", "#aaa")
-                        .attr("stroke-width", "1px")
-                        .selectAll("path")
-                        .data(d3JS.timeMonths(startDate, endDate))
-                        .enter()
-                        .append("path")
-                        .attr("class", "bida-calendar-heatmap-month")
-                        .attr("d", function (d) {
-                            const t1 = new Date(d.getFullYear(), d.getMonth() + 1, 0),
-                                d0 = startMonday ? (d.getDay() + 6) % 7 : d.getDay(),
-                                w0 = week.count(startDate, d),
-                                d1 = startMonday ? (t1.getDay() + 6) % 7 : t1.getDay(),
-                                w1 = week.count(startDate, t1);
-                            return `M${(w0 + 1) * cellSize
-                                }, ${d0 * cellHeight}H${w0 * cellSize}V${7 * cellHeight}H${w1 * cellSize}V${(d1 + 1) * cellHeight}H${(w1 + 1) * cellSize}V0H${(w0 + 1) * cellSize}Z`;
-                        });
-
-                    const xAxisScale = d3JS
-                        .scaleBand()
-                        .domain(months)
-                        .range([0, width - axisCorrect]);
-
-                    const xAxis = d3JS.axisTop(xAxisScale).tickSize(0);
-                    svg.append("g").call(xAxis).selectAll("path").attr("stroke", "transparent");
-
-                    const yAxisScale = d3JS
-                        .scaleBand()
-                        .domain(localeDays)
-                        .range([0, pItemHeight - 20]);
-
-                    const yAxis = d3JS.axisLeft(yAxisScale).tickSize(0);
-                    svg.append("g").call(yAxis).selectAll("path").attr("stroke", "transparent");
-                };
-
-                renderHeatMap();
-
-                container.on("resize", function () {
-                    renderHeatMap();
-                });
-            }
-
-            /***********************************************************************
-             **
-             ** function to render d3JS geoMap
-             **
-             ***********************************************************************/
-            function drawD3Map(pItemSel, pItemHeight, pItemData, pItemConfig, pDefaultConfig, pIsSafeItem) {
-                apex.debug.info({
-                    fct: `${util.featureDetails.name} - drawD3Map`,
+                    // payload channels — the element applies its own defaults when
+                    // nothing is set; scalars stay reactive attributes
+                    element.setConfig(heatmapConfig);
+                    element.setData(safeRows);
+                    setAttrIfDefined(element, "item-height", pItemHeight);
+                } catch (e) {
+                    showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    utils.logError({
+                        fct: "drawCalendarHeatmap",
+                        msg: "Error while trying to render calendar heatmap",
+                        err: e
+                    });
+                }
+            };
+            // ---------------------------------------------------------------------------
+            // function to render d3JS geoMap — thin adapter: delegates to the
+            // <rw-bida-item-map> web component. The element itself owns rendering
+            // (projection, tour animation, zoom, GeoJSON load + cache) and
+            // lifecycle (see js/items/map.js); this function only bridges the
+            // itemConfig shape to the payload channels and runs every
+            // HTML-bearing field through the escape/sanitize gate.
+            // ---------------------------------------------------------------------------
+            const drawD3Map = (pItemSel, pItemHeight, pItemData, pItemConfig, pDefaultConfig, pIsSafeItem) => {
+                utils.logInfo({
+                    fct: "drawD3Map",
                     pItemSel: pItemSel,
                     pItemHeight: pItemHeight,
                     pItemData: pItemData,
                     pItemConfig: pItemConfig,
                     pDefaultConfig: pDefaultConfig,
-                    pIsSafeItem: pIsSafeItem,
-                    featureDetails: util.featureDetails
+                    pIsSafeItem: pIsSafeItem
                 });
-
                 try {
-                    // eslint-disable-next-line no-undef
-                    const d3JS = d3;
-
-                    const item$ = $(pItemSel),
-                        isTour = setObjectParameter(pItemConfig.tourEnabled, pDefaultConfig.mapOptions.tour.enabled, true),
-                        tourSpeed = setObjectParameter(pItemConfig.tourSpeed, pDefaultConfig.mapOptions.tour.speed) / 2000,
-                        tourStart = setObjectParameter(pItemConfig.tourStart, pDefaultConfig.mapOptions.tour.start),
-                        circleShadows = setObjectParameter(pItemConfig.circlesShadows, pDefaultConfig.mapOptions.circles.shadows, true),
-                        circlesRadius = setObjectParameter(pItemConfig.circlesRadius, pDefaultConfig.mapOptions.circles.radius),
-                        circlesColor = setObjectParameter(pItemConfig.circlesColor, pDefaultConfig.mapOptions.circles.color),
-                        circlesOpacity = setObjectParameter(pItemConfig.circlesOpacity, pDefaultConfig.mapOptions.circles.opacity),
-                        circlesOpacityHover = setObjectParameter(pItemConfig.circlesOpacityHover, pDefaultConfig.mapOptions.circles.opacityHover),
-                        centerLongi = setObjectParameter(pItemConfig.mapCenterLongitude, pDefaultConfig.mapOptions.map.centerLongitude),
-                        centerLati = setObjectParameter(pItemConfig.mapCenterLatitude, pDefaultConfig.mapOptions.map.centerLatitude),
-                        initialZoom = setObjectParameter(pItemConfig.mapInitialZoom, pDefaultConfig.mapOptions.map.initialZoom),
-                        zoomEnabled = setObjectParameter(pItemConfig.mapZoomEnabled, pDefaultConfig.mapOptions.map.zoomEnabled, true),
-                        mapColor = setObjectParameter(pItemConfig.mapColor, pDefaultConfig.mapOptions.map.color),
-                        mapStroke = setObjectParameter(pItemConfig.mapStroke, pDefaultConfig.mapOptions.map.stroke),
-                        mapStrokeWidth = setObjectParameter(pItemConfig.mapStrokeWidth, pDefaultConfig.mapOptions.map.strokeWidth),
-                        mapShadows = setObjectParameter(pItemConfig.mapShadows, pDefaultConfig.mapOptions.map.shadows, true),
-                        shadowID = $(pItemSel).attr("id") + "-shadow",
-                        oceanID = $(pItemSel).attr("id") + "-ocean",
-                        highlightID = $(pItemSel).attr("id") + "-highlight",
-                        shadingID = $(pItemSel).attr("id") + "-shading",
-                        oceanURL = "url(#" + oceanID + ")",
-                        highlightURL = "url(#" + highlightID + ")",
-                        shadingURL = "url(#" + shadingID + ")";
-
-                    let ocean,
-                        highlight,
-                        shading,
-                        shadowURL,
-                        mapShadowURL,
-                        circlehadowURL,
-                        paths,
-                        circles,
-                        projection,
-                        tourShadowEffect = setObjectParameter(pItemConfig.tourShadowEffect, pDefaultConfig.mapOptions.tour.shadowEffect, true);
-
-                    if (!isTour) {
-                        tourShadowEffect = false;
-                    }
-
-                    /* function to get width and height of svg */
-                    const getSVGWidth = function () {
-                        return item$.width();
+                    // ---------------------------------------------------------------------------
+                    // helper: sanitize a map payload (array of point objects) — every
+                    // HTML-bearing field (tooltip) runs through the escape/sanitize gate
+                    // here in the engine, so the <rw-bida-item-map> element renders the
+                    // given tooltip HTML as-is; geometry/style fields pass through unchanged
+                    // ---------------------------------------------------------------------------
+                    const sanitizeMapPoints = (pItemData, pDefaultConfig, pIsSafeItem) => {
+                        if (!Array.isArray(pItemData)) {
+                            return pItemData;
+                        }
+                        const gateText = (pValue) => escapeOrSanitizeHTML(pValue, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
+                        return pItemData.map((point) => (point && typeof point === "object" ? Object.assign({}, point, { tooltip: gateText(point.tooltip) }) : point));
                     };
 
-                    const getSVGHeight = function () {
-                        return pItemHeight;
+                    const pCon$ = $(pItemSel);
+                    // reuse the element if it already exists — otherwise create it
+                    const element = getOrCreateElement(pCon$, "rw-bida-item-map", () => {
+                        showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    });
+                    // region config may be partial — the element's internal DEFAULTS
+                    // (js/items/map.js) are the only standard map defaults now;
+                    // normalize the nested groups so the resolution below never throws
+                    const regionMapOptions = pDefaultConfig.mapOptions || {},
+                        regionTour = regionMapOptions.tour || {},
+                        regionCircles = regionMapOptions.circles || {},
+                        regionMap = regionMapOptions.map || {};
+                    // resolve the map options with the same precedence as the legacy
+                    // inline renderer did — the element receives the fully resolved
+                    // options and only owns the rendering
+                    const mapConfig = {
+                        tour: {
+                            enabled: setObjectParameter(pItemConfig.tourEnabled, regionTour.enabled, true),
+                            direction: setObjectParameter(pItemConfig.tourDirection, regionTour.direction),
+                            speed: setObjectParameter(pItemConfig.tourSpeed, regionTour.speed),
+                            start: setObjectParameter(pItemConfig.tourStart, regionTour.start),
+                            shadowEffect: setObjectParameter(pItemConfig.tourShadowEffect, regionTour.shadowEffect, true)
+                        },
+                        circles: {
+                            color: setObjectParameter(pItemConfig.circlesColor, regionCircles.color),
+                            radius: setObjectParameter(pItemConfig.circlesRadius, regionCircles.radius),
+                            opacity: setObjectParameter(pItemConfig.circlesOpacity, regionCircles.opacity),
+                            opacityHover: setObjectParameter(pItemConfig.circlesOpacityHover, regionCircles.opacityHover),
+                            shadows: setObjectParameter(pItemConfig.circlesShadows, regionCircles.shadows, true)
+                        },
+                        map: {
+                            stroke: setObjectParameter(pItemConfig.mapStroke, regionMap.stroke),
+                            strokeWidth: setObjectParameter(pItemConfig.mapStrokeWidth, regionMap.strokeWidth),
+                            color: setObjectParameter(pItemConfig.mapColor, regionMap.color),
+                            centerLongitude: setObjectParameter(pItemConfig.mapCenterLongitude, regionMap.centerLongitude),
+                            centerLatitude: setObjectParameter(pItemConfig.mapCenterLatitude, regionMap.centerLatitude),
+                            initialZoom: setObjectParameter(pItemConfig.mapInitialZoom, regionMap.initialZoom),
+                            zoomEnabled: setObjectParameter(pItemConfig.mapZoomEnabled, regionMap.zoomEnabled, true),
+                            shadows: setObjectParameter(pItemConfig.mapShadows, regionMap.shadows, true)
+                        }
                     };
-
-                    /* function to get center of map */
-                    const getCenter = function () {
-                        return [getSVGWidth() / 2, getSVGHeight() / 2];
-                    };
-
-                    /* define svg and set size of svg */
-                    const svg = d3JS.select(pItemSel).append("svg").attr("class", "bida-map-svg").attr("width", getSVGWidth()).attr("height", getSVGHeight());
-
-                    /* define shadows */
-                    if (mapShadows || circleShadows) {
-                        defineSVGShadows(svg, shadowID, 2, 2, 1);
-                        shadowURL = "url(#" + shadowID + ")";
-                    }
-
-                    let tour,
-                        startTime = d3JS.now(),
-                        totalElapsedTime = 0;
-
-                    /* set projection e.g. map type  */
-                    if (isTour) {
-                        projection = d3JS
-                            .geoOrthographic()
-                            .scale(getSVGHeight() / 2.5 + 20)
-                            .translate(getCenter());
-                    } else {
-                        projection = d3JS
-                            .geoNaturalEarth1()
-                            .center([centerLongi, centerLati])
-                            .scale((getSVGHeight() / 2.5) * initialZoom)
-                            .translate(getCenter());
-                    }
-
-                    /* define path with current projection */
-                    const path = d3JS.geoPath().projection(projection);
-
-                    /* function to render d3JS map when map json is loaded */
-                    const render = function (data) {
-                        apex.debug.info({
-                            fct: `${util.featureDetails.name} - drawD3Map`,
-                            geoJSONData: data,
-                            featureDetails: util.featureDetails
-                        });
-
-                        const g = svg.append("g");
-
-                        if (tourShadowEffect) {
-                            const oceanEff = svg.append("defs").append("radialGradient").attr("id", oceanID).attr("cx", "75%").attr("cy", "25%");
-                            oceanEff.append("stop").attr("offset", "5%").attr("stop-color", "#fff");
-                            oceanEff.append("stop").attr("offset", "100%").attr("stop-color", "rgb(240,240,240)");
-
-                            const highlightEff = svg.append("defs").append("radialGradient").attr("id", highlightID).attr("cx", "75%").attr("cy", "25%");
-                            highlightEff.append("stop").attr("offset", "5%").attr("stop-color", "rgb(250,250,250)").attr("stop-opacity", "0.3");
-                            highlightEff.append("stop").attr("offset", "100%").attr("stop-color", "rgb(230,230,230)").attr("stop-opacity", "0.15");
-
-                            const shadingEff = svg.append("defs").append("radialGradient").attr("id", shadingID).attr("cx", "55%").attr("cy", "45%");
-                            shadingEff.append("stop").attr("offset", "30%").attr("stop-color", "#fff").attr("stop-opacity", "0");
-                            shadingEff.append("stop").attr("offset", "100%").attr("stop-color", "rgb(220,220,220)").attr("stop-opacity", "0.3");
-
-                            ocean = g
-                                .append("circle")
-                                .attr("cx", getSVGWidth() / 2)
-                                .attr("cy", getSVGHeight() / 2)
-                                .attr("r", projection.scale())
-                                .style("fill", oceanURL);
-                        }
-
-                        /* add map paths */
-                        if (mapShadows) {
-                            mapShadowURL = shadowURL;
-                        }
-
-                        paths = g
-                            .append("path")
-                            .attr("d", path(data))
-                            .attr("class", "bida-map-path")
-                            .style("filter", mapShadowURL)
-                            .style("stroke", mapStroke)
-                            .style("stroke-width", mapStrokeWidth)
-                            .style("fill", mapColor);
-
-                        if (tourShadowEffect) {
-                            highlight = g
-                                .append("circle")
-                                .attr("cx", getSVGWidth() / 2)
-                                .attr("cy", getSVGHeight() / 2)
-                                .attr("r", projection.scale())
-                                .style("fill", highlightURL);
-
-                            shading = g
-                                .append("circle")
-                                .attr("cx", getSVGWidth() / 2)
-                                .attr("cy", getSVGHeight() / 2)
-                                .attr("r", projection.scale())
-                                .style("fill", shadingURL);
-                        }
-
-                        /* add circles */
-                        if (circleShadows) {
-                            circlehadowURL = shadowURL;
-                        }
-
-                        circles = g
-                            .selectAll(".bida-map-circle")
-                            .data(pItemData)
-                            .enter()
-                            .append("circle")
-                            .filter(function (d) {
-                                if (util.isDefinedAndNotNull(d.radius)) {
-                                    return d.radius > 0;
-                                } else {
-                                    return circlesRadius > 0;
-                                }
-                            })
-                            .attr("class", "bida-map-circle")
-                            .style("filter", circlehadowURL)
-                            .attr("fill", function (d) {
-                                return d.color || circlesColor;
-                            })
-                            .style("opacity", circlesOpacity)
-                            .on("mouseover", function (event, d) {
-                                if (util.isDefinedAndNotNull(d.link)) {
-                                    $(this).css("cursor", "pointer");
-                                }
-                                if (util.isDefinedAndNotNull(d.tooltip)) {
-                                    const ttStr = escapeOrSanitizeHTML(d.tooltip, pDefaultConfig, pIsSafeItem, pRequireHTMLEscape);
-                                    util.tooltip.show(ttStr);
-                                }
-                                $(this).css("opacity", circlesOpacityHover);
-                            })
-                            .on("mousemove", function (event, d) {
-                                if (util.isDefinedAndNotNull(d.tooltip)) {
-                                    util.tooltip.setPosition(event);
-                                }
-                            })
-                            .on("mouseout", function () {
-                                util.tooltip.hide();
-                            })
-                            .on("click", function (event, d) {
-                                if (util.isDefinedAndNotNull(d.link)) {
-                                    util.link(d.link, d.linkTarget);
-                                }
-                            })
-                            .attr("transform", function (d) {
-                                return "translate(" + projection([d.longitude, d.latitude]) + ")";
-                            })
-                            .attr("r", function (d) {
-                                return setObjectParameter(d.radius, circlesRadius);
-                            });
-
-                        /* update elements when projection changed */
-                        function projectionChanged() {
-                            paths.attr("d", path(data));
-
-                            if (tourShadowEffect) {
-                                ocean
-                                    .attr("cx", getSVGWidth() / 2)
-                                    .attr("cy", getSVGHeight() / 2)
-                                    .attr("r", projection.scale());
-                                highlight
-                                    .attr("cx", getSVGWidth() / 2)
-                                    .attr("cy", getSVGHeight() / 2)
-                                    .attr("r", projection.scale());
-                                shading
-                                    .attr("cx", getSVGWidth() / 2)
-                                    .attr("cy", getSVGHeight() / 2)
-                                    .attr("r", projection.scale());
-                            }
-
-                            circles
-                                .attr("transform", function (d) {
-                                    return "translate(" + projection([d.longitude, d.latitude]) + ")";
-                                })
-                                .attr("r", function (d) {
-                                    if (isTour) {
-                                        const gdistance = d3JS.geoDistance([d.longitude, d.latitude], projection.invert(getCenter()));
-                                        if (gdistance > 1.57) {
-                                            return 0;
-                                        }
-                                    }
-                                    return setObjectParameter(d.radius, circlesRadius);
-                                });
-                        }
-
-                        /* add animated tour when options is set but then disable zoom and pan */
-                        if (isTour) {
-                            let i = 0;
-                            /* set direction of tour */
-                            let direction = -1;
-                            let elapsedTime;
-
-                            if ((pItemConfig.tourDirection || pDefaultConfig.mapOptions.tour.direction) === "left") {
-                                direction = 1;
-                            }
-
-                            /* create tour animation */
-                            const timerCallback = function () {
-                                i += 1;
-                                /* throttle fps of d3JS animation */
-                                if (i % 60 === 0) {
-                                    if ($(pItemSel).length === 0) {
-                                        tour.stop();
-                                    }
-                                    /* reset i */
-                                    i = 0;
-                                }
-                                if (i % 3 === 0) {
-                                    elapsedTime = d3JS.now() - startTime;
-
-                                    projection.rotate([(tourSpeed * elapsedTime + tourStart) * direction, -10, 0]);
-                                    projectionChanged();
-                                }
-                            };
-
-                            tour = d3JS.timer(timerCallback);
-                            timers.d3Timer.push(tour);
-
-                            svg.on("mouseover", function () {
-                                totalElapsedTime = d3JS.now() - startTime;
-                                tour.stop();
-                            });
-
-                            svg.on("mouseout", function () {
-                                startTime = d3JS.now() - totalElapsedTime;
-                                tour.restart(timerCallback);
-                            });
-
-                            /* stop when tab is not active */
-                            document.addEventListener("visibilitychange", function () {
-                                if (document.hidden) {
-                                    tour.stop();
-                                } else {
-                                    tour.restart(timerCallback);
-                                }
-                            });
-                        } else {
-                            if (zoomEnabled) {
-                                /* enable pan and zoom */
-                                const zoom = d3JS
-                                    .zoom()
-                                    .scaleExtent([1, 8])
-                                    .on("zoom", function (event) {
-                                        g.attr("transform", event.transform);
-                                    });
-
-                                svg.call(zoom);
-
-                                /* init zoom on mouse rightclick */
-                                svg.on("contextmenu", function (event) {
-                                    event.preventDefault();
-                                    svg.call(zoom.transform, d3JS.zoomIdentity.scale(1));
-                                });
-                            }
-                        }
-
-                        container.on("resize", function () {
-                            svg.attr("width", getSVGWidth());
-                            svg.attr("height", getSVGHeight());
-                            projection.translate(getCenter());
-                            projectionChanged();
-                        });
-                    };
-
-                    /* load map json and draw map */
-                    if (isTour) {
-                        if (!mapJSON.tour) {
-                            const url = pMapURL + "world-tour.json";
-                            $.getJSON(url, function (data) {
-                                mapJSON.tour = data;
-                                render(mapJSON.tour);
-                            });
-                        } else {
-                            render(mapJSON.tour);
-                        }
-                    } else {
-                        if (!mapJSON.zoom) {
-                            const url = pMapURL + "world-zoom.json";
-                            $.getJSON(url, function (data) {
-                                mapJSON.zoom = data;
-                                render(mapJSON.zoom);
-                            });
-                        } else {
-                            render(mapJSON.zoom);
-                        }
-                    }
+                    // gated tooltip fields — the gate stays here in the engine
+                    const safePoints = sanitizeMapPoints(pItemData, pDefaultConfig, pIsSafeItem);
+                    // payload channels — the element applies its own defaults when
+                    // nothing is set; scalars stay reactive attributes
+                    element.setData(safePoints);
+                    element.setConfig(mapConfig);
+                    setAttrIfDefined(element, "map-url", pMapURL);
+                    setAttrIfDefined(element, "item-height", pItemHeight);
                 } catch (e) {
-                    $(pItemSel).empty();
-                    util.errorMessage.show(pItemSel, pDefaultConfig.errorMessage);
-                    apex.debug.error({
-                        fct: `${util.featureDetails.name} - drawD3Map`,
-                        msg: "Error while try to render clock",
-                        err: e,
-                        featureDetails: util.featureDetails
+                    showItemErrorMessage(pItemSel, pDefaultConfig.errorMessage);
+                    utils.logError({
+                        fct: "drawD3Map",
+                        msg: "Error while trying to render map",
+                        err: e
                     });
                 }
-            }
+            };
         }
     };
 };
