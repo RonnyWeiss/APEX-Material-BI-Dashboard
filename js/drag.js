@@ -47,25 +47,86 @@
         // px of pointer movement before a drag starts (tells a click from
         // a drag — a pure click never lifts the item)
         startThreshold: 6,
-        // fraction of the target's size the pointer must penetrate (per axis)
-        // before a commit fires — the hysteresis against edge flip-flop;
-        // clamped to [0, 0.49] (>= 0.5 would invert the inner zone). Tuned to
-        // 0.22 (inner zone = middle 56 %): 0.3 made edge/corner approaches
-        // miss — dragging an item "ganz link oben" from outside kept the
-        // pointer in the outer penetration band, so no commit ever fired
-        // ("no space made"); 0.15 placed well but let item boundaries
-        // flip-flop. The oscillation protection comes from the commitDistance
-        // gate (real pointer movement), not from this value.
-        penetration: 0.22,
-        // minimum px of pointer movement between two commits (the debounce —
-        // gates commit evaluation so a resting pointer can never oscillate).
-        // Tuned to 40: with large penetration inner zones, item boundaries
-        // become flip-flop fields — dense backfill shuffles the neighbour
-        // under the pointer on every commit, and a small gate lets the
-        // commits alternate (A->B->A) while dragging along a boundary
-        // ("zittern"). 40 keeps the chase loop dead: commits still need
-        // REAL pointer movement, and a resting pointer can never oscillate.
-        commitDistance: 40,
+        // hitSizeMode — WHICH geometry findCandidate hit-tests against:
+        //   "center" (default): nearest-center — the candidate is the item
+        //     whose CENTER is closest to the pointer (the grid splits into
+        //     Voronoi-style cells around the centers; the boundary between two
+        //     items is the midpoint line between them). Size-independent by
+        //     construction: center distance does not depend on the item's own
+        //     size, so every item feels identical; every point maps to exactly
+        //     one item (no dead zones — margins and gaps belong to the nearest
+        //     center, which makes small items forgiving). The flip boundary is
+        //     the midpoint line; the commitDistance gate (real pointer
+        //     movement) is what protects the chase loop here.
+        //   "zone": the classic penetration hysteresis — the pointer must sit
+        //     inside the candidate's rect shrunk by penetration per side; the
+        //     zone scales with the target's own size (small items need precise
+        //     landings), edge hovering cannot flip-flop.
+        // penetration only applies in "zone" mode; "center" ignores it.
+        hitSizeMode: "center",
+        // penetration — WHICH item a commit may target (the hysteresis zone).
+        // findCandidate shrinks every candidate's rect by penetration * width
+        // (x axis) / penetration * height (y axis) per side; the pointer must
+        // sit inside that inner zone (the middle 1 - 2*penetration of each
+        // axis) for the item to be a commit candidate. Clamped to [0, 0.49]
+        // (>= 0.5 would invert the zone). Only applies when hitSizeMode is
+        // "zone" — "center" ignores this value.
+        //   smaller (-> 0): inner zone = the whole rect — the item becomes a
+        //     candidate the moment the pointer crosses its outer edge; commits
+        //     fire easily, item boundaries flip-flop sooner
+        //   larger (-> 0.49): inner zone shrinks to a middle sliver — the
+        //     pointer near an edge/corner never commits ("no space made":
+        //     approaches from outside miss; 0.3 already showed that in tuning)
+        // RELATIVE to the target's own size: small items get small inner zones
+        // in px (the pointer has to land precisely on them), large items get
+        // large ones. The oscillation protection does NOT come from this value
+        // — it comes from the commitDistance gate (a resting pointer can never
+        // oscillate, whatever this is).
+        // good range: 0.15-0.25; < 0.1 flip-flops at item boundaries, > 0.3
+        // gives the "no space made" miss (commits never fire from outside)
+        penetration: 0.4,
+        // shiftAnimationMs — FLIP animation length (ms) for the neighbour
+        // shift a commit causes: the engine snapshots the items' rects before
+        // the DOM move and plays an inverted transform after it, so the
+        // freed/taken space glides instead of jumping. Transform-only
+        // (compositor), and it reads geometry without feeding it back into
+        // the commit gates — the oscillation protection is untouched. 0
+        // disables; prefers-reduced-motion always disables.
+        shiftAnimationMs: 1000,
+        // commitDistance — WHEN a commit is evaluated (the debounce). Minimum
+        // REAL pointer movement, max of |dx|/|dy| in px from the last commit
+        // anchor, before findCandidate runs again.
+        //   smaller: commits evaluated every few px — the preview order follows
+        //     the pointer closely, more layout churn per gesture
+        //   larger: coarser following — an item only swaps once the pointer has
+        //     moved this many px past the last commit; very large values mean
+        //     short drags never commit (the item snaps back to its origin on
+        //     drop), and the drop slot is then the last commit that passed the
+        //     gate, not the pointer's final position
+        // This gate is what kills the chase/oscillation loop: a resting pointer
+        // yields distance 0 — including for the synthetic move events the layout
+        // churn synthesizes under it — so no commit can ever form a loop.
+        // good range: 30-50; < 20 churns (a commit per micro-move), > 60 makes
+        // short drags never commit (the item snaps back on drop)
+        commitDistance: 250,
+        // the two gates combine per pointermove: a commit needs BOTH passed —
+        // movement >= commitDistance AND the pointer inside a candidate's inner
+        // zone (penetration). Symptom map:
+        // - "item never moves / snaps back to its origin" = a gate never passed
+        //   (lower commitDistance and/or penetration)
+        // - "small item lands in an early free slot (e.g. the top row) instead
+        //   of where it was dropped" = NOT these parameters: css/grid.css runs
+        //   grid-auto-flow: dense, which repacks the DOM order visually — a
+        //   small item appended last in the DOM is pulled into the first hole
+        //   that fits it (row-major scan starts at the top row). No parameter
+        //   value changes that; it is the flow, see the grid.css comment.
+        // symptom -> knob cheat sheet (the two gates are independent AND):
+        // - item never moves / snaps back on slow or edge-first drags: lower
+        //   commitDistance, or lower penetration
+        // - order flip-flops while crossing boundaries: raise penetration
+        // - preview lags the pointer / drop lands one slot off: lower commitDistance
+        // - grid churns too much, feels busy: raise commitDistance
+        // (startThreshold only separates click from drag — not part of this)
         // callbacks: onStart (drag lifted), onEnd (drop OR cancel),
         // onUpdate (drop with a changed order — the sortorder contract)
         onStart: null,
@@ -95,13 +156,35 @@
             document.removeEventListener("pointerup", onPointerUp);
             document.removeEventListener("pointercancel", onPointerCancel);
         };
-        // the target under the pointer: the item whose rect contains the
-        // pointer in its INNER zone (the rect shrunk by `penetration` of each
-        // side per axis) — the penetration hysteresis. Items never overlap
-        // in the grid, so at most one matches.
+        // the target under the pointer: in "center" mode the item whose CENTER
+        // is closest to the pointer (size-independent by construction — center
+        // distance does not depend on the item's own size; ties resolve by DOM
+        // order via the strict <); in "zone" mode the item whose rect contains
+        // the pointer in its INNER zone (the rect shrunk by `penetration` of
+        // each side per axis) — the penetration hysteresis. Items never overlap
+        // in the grid, so at most one matches in zone mode.
         const findCandidate = (pX, pY) => {
-            const pen = Math.min(Math.max(options.penetration, 0), 0.49);
             const items = pContainer.querySelectorAll(options.draggable);
+            if (options.hitSizeMode === "center") {
+                let best = null,
+                    bestD = Infinity;
+                for (const item of items) {
+                    if (item === dragEl) {
+                        continue;
+                    }
+                    const rect = item.getBoundingClientRect();
+                    const dx = pX - (rect.left + rect.width / 2),
+                        dy = pY - (rect.top + rect.height / 2);
+                    const d = dx * dx + dy * dy;
+                    // strict < keeps the earliest DOM item on ties
+                    if (d < bestD) {
+                        bestD = d;
+                        best = item;
+                    }
+                }
+                return best;
+            }
+            const pen = Math.min(Math.max(options.penetration, 0), 0.49);
             for (const item of items) {
                 if (item === dragEl) {
                     continue;
@@ -115,6 +198,39 @@
                 }
             }
             return null;
+        };
+        // FLIP helpers for the neighbour shift a commit causes: snapshot the
+        // items' rects BEFORE the DOM move, play an inverted transform AFTER —
+        // transform-only (compositor), reads geometry but never feeds it back
+        // into the commit gates. The dragged item itself is never animated (it
+        // follows the pointer via its own transform).
+        const snapshotRects = () => {
+            const map = new Map();
+            for (const item of pContainer.querySelectorAll(options.draggable)) {
+                map.set(item, item.getBoundingClientRect());
+            }
+            return map;
+        };
+        const playFlip = (pBefore) => {
+            if (!pBefore || !options.shiftAnimationMs) {
+                return;
+            }
+            if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                return;
+            }
+            for (const [item, before] of pBefore) {
+                if (item === dragEl) {
+                    continue;
+                }
+                const after = item.getBoundingClientRect();
+                const dx = before.left - after.left,
+                    dy = before.top - after.top;
+                if (!dx && !dy) {
+                    continue;
+                }
+                item.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
+                    { duration: options.shiftAnimationMs, easing: "ease-out" });
+            }
         };
         // move dragEl to the candidate's index among the container children:
         // dragEl takes the candidate's grid slot, the candidate (and whatever
@@ -132,6 +248,7 @@
             if (oldIdx === -1 || newIdx === -1 || oldIdx === newIdx) {
                 return;
             }
+            const flip = snapshotRects();
             const beforeL = dragEl.offsetLeft,
                 beforeT = dragEl.offsetTop;
             pContainer.removeChild(dragEl);
@@ -142,6 +259,7 @@
             pContainer.insertBefore(dragEl, kidsAfter[newIdx] || null);
             cumDX += dragEl.offsetLeft - beforeL;
             cumDY += dragEl.offsetTop - beforeT;
+            playFlip(flip);
         };
         // lift the item into the flight: capture the pointer, mark the
         // container/item, freeze text selection, snapshot the order
@@ -304,12 +422,14 @@
             if (!startOrder) {
                 return;
             }
+            const flip = snapshotRects();
             const anchor = Array.from(pContainer.children).find((el) => !el.matches(options.draggable)) || null;
             startOrder.forEach((el) => {
                 if (el.isConnected) {
                     pContainer.insertBefore(el, anchor);
                 }
             });
+            playFlip(flip);
         };
         const hasOrderChanged = () => {
             if (!startOrder) {

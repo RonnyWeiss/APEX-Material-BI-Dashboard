@@ -403,6 +403,44 @@ Every setting that opens a link on click (`link` plus its target field) accepts 
 | `note` | object | `text` — the note editor content |
 | `clock` | not used | the clock's content travels via the settings above (`startDate`, `label`, `label2`) |
 
+## Theme variables (bridge.css / APEX Universal Theme)
+
+The dashboard's look is derived from APEX Universal Theme CSS variables, not from its own palette. Inside an APEX app the installed theme defines them (most are adjustable via Theme Roller), so the dashboard themes itself to match the app automatically. When running outside APEX — the dev harness or any standalone page — `dev-harness/css/bridge.css` defines the same variables, so editing that file (or overriding the tokens on your own page) restyles the dashboard. The shipped `css/style.css` also carries zero-specificity `:where(:root)` fallbacks for the typography and component/palette tokens (same values as bridge.css), so even older APEX releases or custom themes that don't define them render correctly.
+
+The variables that control the main parts of the dashboard:
+
+### Card / region geometry and colors
+
+| Variable | Harness default (bridge.css) | What it controls |
+|----------|------------------------------|------------------|
+| `--ut-component-background-color` | `#fff` | Item card background; also the halo stroke behind billboard axis/legend text so labels stay readable over the card |
+| `--ut-component-text-default-color` | `#000` | Item card text color; billboard axis, tick and legend label fill |
+| `--ut-component-border-color` | `rgba(0,0,0,.075)` | Item card border; table header/body cell borders; the clock's outer ring |
+| `--ut-component-border-radius` | `12px` | Item card corner rounding (and the marked-item flag corner, billboard tooltip); `--a-button-border-radius` derives from it for the corner options links |
+| `--ut-component-border-width` | `0px` | Item card border width — the col box contract: the item element subtracts this from its content height so every col lands exactly on its declared min-height |
+| `--ut-component-box-shadow` | `0 1.5rem 3rem -1.5rem rgba(0,0,0,0.3)` | Item card drop shadow; billboard tooltip shadow |
+
+### Text scale
+
+| Variable | Harness default (bridge.css) | What it controls |
+|----------|------------------------------|------------------|
+| `--ut-text-subheading-xs-font-size` / `-font-weight` / `-line-height` | `1rem` / `700` / `1.25rem` | Item title (`.bida-item-title-text`) |
+| `--ut-text-body-xs-font-size` / `-line-height` | `.75rem` / `1rem` | HTML item body, chart tooltip, note editor body, engine tooltip (`.rw-tooltip`) |
+| `--ut-text-body-sm-font-size` / `-line-height` | `.875rem` / `1rem` | List item title, table cells, note `<h2>` |
+| `--ut-text-body-lg-font-size` / `-line-height` | `1.125rem` / `1.5rem` | Note `<h1>` |
+| `--ut-base-font-size` / `--ut-base-line-height` | `1rem` / `1.25rem` | Theme base-metric tokens, defined for completeness — dashboard body text inherits the host page's font, so these matter mainly on host pages that consume UT tokens |
+
+### Font, palette, buttons
+
+| Variable | Harness default (bridge.css) | What it controls |
+|----------|------------------------------|------------------|
+| `--a-base-font-family` | system font stack | SVG text in charts and the clock labels |
+| `--u-color-1` … `--u-color-10` (+ `--u-color-N-contrast`) | Iris palette | The multi-series chart color pattern (the engine wraps series indices modulo 10 onto the palette); badge default icon color |
+| `--ut-palette-primary` | `#00688c` | Hover tint of card/list/table rows and the keyboard focus ring; default fill of map point circles, uncolored calendar events and list group headers |
+| `--ut-body-nav-background-color` / `--ut-body-nav-text-color` | `#302d2a` / `#fff` | The theme's navbar color pair — the dashboard reuses it for the billboard tooltip body/header and the engine tooltip background |
+| `--ut-body-text-color` | `#212121` | Clock label fill; billboard gauge min/max arcs and button glyphs |
+| `--a-button-border-radius` (and the `--a-button-*` family) | derived from `--ut-component-border-radius` | Corner rounding of the item corner options links; the `.t-Button` rules in bridge.css (harness navbar buttons) consume the rest of the family (background, hover, border, font size, padding) |
+
 ## Important clarification
 
 **My work in the development team of Oracle APEX is in no way related to my open source projects or the plug-ins on apex.world! All plug-ins are built in my spare time and are not supported by Oracle!**

@@ -12,6 +12,18 @@ wwv_flow_api.component_begin (
 ,p_default_owner=>'RONNY'
 );
 wwv_flow_api.create_theme_style(
+ p_id=>wwv_flow_api.id(93254595986611326)
+,p_theme_id=>42
+,p_name=>'Vita - More Border Radius'
+,p_is_current=>true
+,p_is_public=>true
+,p_is_accessible=>false
+,p_theme_roller_input_file_urls=>'#THEME_IMAGES#less/theme/Vita-Slate.less'
+,p_theme_roller_config=>'{"classes":[],"vars":{"@g_Container-BorderRadius":"12px","@g_Button-BorderRadius":"10px"},"customCSS":"","useCustomLess":"N"}'
+,p_theme_roller_output_file_url=>'#THEME_DB_FILES#93254595986611326.css'
+,p_theme_roller_read_only=>false
+);
+wwv_flow_api.create_theme_style(
  p_id=>wwv_flow_api.id(2875911606372313318)
 ,p_theme_id=>42
 ,p_name=>'Redwood Light'
@@ -30,7 +42,7 @@ wwv_flow_api.create_theme_style(
  p_id=>wwv_flow_api.id(2875912076349313318)
 ,p_theme_id=>42
 ,p_name=>'Vita'
-,p_is_current=>true
+,p_is_current=>false
 ,p_is_public=>true
 ,p_is_accessible=>true
 ,p_theme_roller_input_file_urls=>'#THEME_IMAGES#less/theme/Vita.less'

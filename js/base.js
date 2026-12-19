@@ -624,7 +624,7 @@
     root.RoWe.bida = root.RoWe.bida || {};
     root.RoWe.bida.featureDetails = root.RoWe.bida.featureDetails || {
         name: "Material-BI-Dashboard",
-        scriptVersion: "26.12.18",
+        scriptVersion: "26.12.19",
         utilVersion: "26.12.14",
         url: "https://github.com/RonnyWeiss",
         url2: "https://linktr.ee/ronny.weiss",
