@@ -1,22 +1,84 @@
+:root {
+    /* Region level variables (default to component values) */
+    --bida-region-background-color: var(--ut-component-background-color);
+    --bida-region-border-color: var(--ut-component-border-color, var(--ut-component-border-color, #eee));
+    --bida-region-border-radius: var(--ut-component-border-radius, var(--ut-component-border-radius, 5px));
+    --bida-region-border-width: var(--ut-component-border-width, var(--ut-component-border-width, 2px));
+    --bida-region-box-shadow: var(--ut-component-box-shadow, var(--ut-component-box-shadow, none));
+    --bida-region-text-color: var(--ut-component-text-default-color, var(--ut-component-text-default-color, #000000));
+
+    /* Item level variables */
+    --bida-item-background-color: var(--ut-component-background-color, transparent);
+}
+
+/* Coalesce defaults for the UT theme variables the engine consumes via bare
+   var() (no inline fallback at the use site): the typography scale plus the
+   component/palette tokens. Older APEX releases — or custom themes — don't
+   define them at all, and the bare var() uses in css/items/*.css and
+   css/grid.css would then be invalid at computed-value time (the declaration
+   silently drops). :where(:root) carries specificity zero, so a real theme
+   definition (newer APEX, on :root/html) always wins by cascade regardless of
+   load order — on hosts without the token these defaults apply. The values
+   mirror dev-harness/css/bridge.css so the harness and the fallback agree.
+   Override per page/theme by defining them anywhere with equal-or-higher
+   specificity. The --u-color-N chart palette is deliberately NOT listed: the
+   engine's themeColor accessor already degrades to billboard's static Iris
+   pattern when the tokens are undefined. */
+:where(:root) {
+    /* status colors for chart region bands — billboard RegionOptions carries no
+       color option, so per-region color arrives as a class and the element forces
+       svg mode whenever regions are configured (canvas ignores classes); APEX UT
+       may define its own status tokens under different names — map them here */
+    --ut-status-warning: #d59e00;
+    --ut-status-danger: #b71c1c;
+    --ut-status-info: #4ea5d9;
+    --ut-status-success: #248347;
+    /* component / card geometry and colors */
+    --ut-component-background-color: #fff;
+    --ut-component-text-default-color: #000;
+    --ut-component-border-color: rgba(0, 0, 0, .075);
+    --ut-component-border-radius: 12px;
+    --ut-component-border-width: 0px;
+    --ut-component-box-shadow: 0 1.5rem 3rem -1.5rem rgba(0, 0, 0, 0.3);
+    /* font, palette, buttons */
+    --a-base-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
+    --ut-body-nav-background-color: #302d2a;
+    --ut-body-nav-text-color: #fff;
+    --ut-body-text-color: #212121;
+    --ut-palette-primary: #00688c;
+    /* text scale */
+    --ut-text-subheading-xs-font-size: 1rem;
+    --ut-text-subheading-xs-font-weight: 700;
+    --ut-text-subheading-xs-line-height: 1.25rem;
+    --ut-text-body-xs-font-size: .75rem;
+    --ut-text-body-xs-line-height: 1rem;
+    --ut-text-body-sm-font-size: .875rem;
+    --ut-text-body-sm-line-height: 1rem;
+    --ut-base-font-size: 1rem;
+    --ut-base-line-height: 1.25rem;
+    --ut-text-body-lg-font-size: 1.125rem;
+    --ut-text-body-lg-line-height: 1.5rem;
+}
+
 .bida-item-title {
-    padding-left: 8px;
+    padding: 8px;
     width: 100%;
-    border-bottom: 1px solid rgb(235, 235, 235);
     padding-right: 30px;
-    height: 34px;
     background-size: cover;
     background-position: center;
 }
 
 .bida-item-title-text {
-    line-height: 34px;
-    font-size: 17px;
+    font-size: var(--ut-text-subheading-xs-font-size);
+    font-weight: var(--ut-text-subheading-xs-font-weight);
+    line-height: var(--ut-text-subheading-xs-line-height);
 }
 
 .bida-item-title-icon {
     font-size: inherit !important;
     line-height: inherit;
     margin-right: 3px;
+    margin-top: 2px;
 }
 
 .bida-item-subtext-text {
@@ -34,6 +96,9 @@
     display: block;
     padding: 8px;
     overflow: auto;
+    position: relative;
+    font-size: var(--ut-text-body-xs-font-size);
+    line-height: var(--ut-text-body-xs-line-height);
 }
 
 .bida-item-options-link,
@@ -41,9 +106,8 @@
     position: absolute;
     right: 4px;
     z-index: 100;
-    border-radius: 50%;
+    border-radius: var(--a-button-border-radius);
     padding: 3px;
-    opacity: 0.6;
 }
 
 .bida-item-options-link {
@@ -55,19 +119,20 @@
 }
 
 .bida-item-options-link-icon {
-    font-size: 15px;
-    text-align: center;
-    line-height: 17px;
-}
-
-.bida-item-options-link-icon {
-    color: black;
-    border-radius: 50%;
+    border-radius: var(--a-button-border-radius);
     background-position: center;
     background-size: cover;
     width: 18px;
     height: 18px;
     display: block;
+    font-size: 15px;
+    text-align: center;
+    line-height: 17px;
+}
+
+/* workaround to center APEX icons */
+.bida-item-options-link-icon.fa {
+    margin-top: 1px;
 }
 
 .truncate-text {
@@ -82,4 +147,11 @@
     color: inherit;
     display: block;
     overflow: auto;
+}
+
+/* hover highlight shared by the card/list/table items */
+.bida-item-card:hover,
+.bida-item-list .list-item-content:hover,
+.bida-item-table-row:hover {
+    background-image: linear-gradient(rgb(from var(--ut-palette-primary) r g b / 0.2), rgb(from var(--ut-palette-primary) r g b / 0.2));
 }

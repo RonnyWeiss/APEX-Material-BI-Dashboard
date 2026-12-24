@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Material BI Dashboard</title>
+    <link rel="stylesheet" href="https://oracle.github.io/font-apex/css/font-apex.min.css" type="text/css" />
+    <link href="https://stackpath.bootstrapcdn.com/bootstrap/latest/css/bootstrap.min.css" rel="stylesheet">
+    <link href="../node_modules/billboard.js/dist/theme/modern.css" rel="stylesheet">
+    <link href="../node_modules/fullcalendar/skeleton.css" rel="stylesheet">
+    <link href="../node_modules/fullcalendar/themes/classic/palette.css" rel="stylesheet">
+    <link href="../node_modules/fullcalendar/themes/classic/theme.css" rel="stylesheet">
+    <link href="../node_modules/pell/dist/pell.css" rel="stylesheet">
+    <link href="../css/items/badges.css" rel="stylesheet">
+    <link href="../css/items/calendar.css" rel="stylesheet">
+    <link href="../css/items/calendarHeatmap.css" rel="stylesheet">
+    <link href="../css/items/cards.css" rel="stylesheet">
+    <link href="../css/items/charts.css" rel="stylesheet">
+    <link href="../css/items/clock.css" rel="stylesheet">
+    <link href="../css/items/html.css" rel="stylesheet">
+    <link href="../css/items/list.css" rel="stylesheet">
+    <link href="../css/items/map.css" rel="stylesheet">
+    <link href="../css/items/note.css" rel="stylesheet">
+    <link href="../css/items/table.css" rel="stylesheet">
+    <link href="css/bridge.css" rel="stylesheet">
+    <link href="../css/grid.css" rel="stylesheet">
+    <link href="../css/style.css" rel="stylesheet">
+    <!--<link href="https://static.oracle.com/cdn/apex/26.2.1/themes/theme_42/26.2/css/Core.min.css?v=26.2.1" rel="stylesheet">
+    <link href="https://static.oracle.com/cdn/apex/26.2.1/themes/theme_42/26.2/css/Vita-Dark.min.css?v=26.2.1" rel="stylesheet">-->
+    <!--<link href="https://static.oracle.com/cdn/apex/26.2.1/themes/theme_42/26.2/css/Core.min.css?v=26.2.1" rel="stylesheet">
+    <link href="https://static.oracle.com/cdn/apex/26.2.1/themes/theme_42/26.2/css/Redwood.min.css?v=26.2.1" rel="stylesheet">-->
+    <script src="https://code.jquery.com/jquery-4.1.0.min.js" crossorigin="anonymous"></script>
+    <script src="../node_modules/d3/dist/d3.min.js"></script>
+    <script src="../node_modules/fullcalendar/all/global.js"></script>
+    <script src="../node_modules/fullcalendar/locales-all/global.js"></script>
+    <script src="../node_modules/fullcalendar/themes/classic/global.js"></script>
+    <script src="../node_modules/billboard.js/dist/billboard.js"></script>
+    <script src="../node_modules/pell/dist/pell.js"></script>
+    <script src="../node_modules/dompurify/dist/purify.js"></script>
+    <script src="data/data.js"></script>
+    <script src="data/dataAsync.js"></script>
+    <script src="js/bridge.js"></script>
+    <script src="../js/script.js"></script>
+    <script src="../js/base.js"></script>
+    <script src="../js/drag.js"></script>
+    <script src="../js/items/clock.js"></script>
+    <script src="../js/items/card.js"></script>
+    <script src="../js/items/list.js"></script>
+    <script src="../js/items/badge.js"></script>
+    <script src="../js/items/html.js"></script>
+    <script src="../js/items/table.js"></script>
+    <script src="../js/items/chart.js"></script>
+    <script src="../js/items/calendar.js"></script>
+    <script src="../js/items/calendarHeatmap.js"></script>
+    <script src="../js/items/map.js"></script>
+    <script src="../js/items/note.js"></script>
+</head>
+<script>
+    // the canonical message list lives in the foundation (RoWe.bida.messageDefaults,
+    // js/base.js) — alias it so the demo bridge resolves through the same table
+    const jsMessages = window.RoWe.bida.messageDefaults;
+    const mainConf = {
+        "isSortable": true,
+        "colSpan": 10,
+        "height": 400,
+        "refresh": 0,
+        "itemClasses": "test-class",
+        "optionsLink": {
+            "backColor": null,
+            "color": null,
+            "icon": "fa-link"
+        },
+        "optionsLinkTop": {
+            "backColor": null,
+            "color": null,
+            "icon": "fa-link"
+        },
+        "title": {
+            "backColor": "transparent",
+            "color": "inherit",
+            "icon": null
+        }
+    };
+
+    const sanitizerConf = {
+        "ALLOWED_ATTR": ["align", "alt", "autocomplete", "autoplay", "border", "cellpadding", "cellspacing", "charset", "class", "dir", "height", "href", "id", "lang", "name", "rel", "required", "src", "style", "summary", "tabindex", "target", "title", "type", "value", "width"],
+        "ALLOWED_TAGS": ["a", "address", "b", "blockquote", "br", "caption", "code", "dd", "div", "dl", "dt", "em", "figcaption", "figure", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i", "img", "label", "li", "ol", "p", "pre", "s", "span", "strike", "strong", "sub", "sup", "table", "tbody", "td", "th", "thead", "tr", "u", "ul"]
+    };
+
+    const tableConf = {
+        "header": {
+            "background": "white",
+            "textAlign": "left",
+            "color": "inherit",
+            "border": "1px solid rgba(240, 240, 240, 1)"
+        },
+        "cells": {
+            "background": "transparent",
+            "textAlign": "left",
+            "color": "inherit",
+            "border": "1px solid rgba(240, 240, 240, 1)"
+        },
+        "evenRow": {
+            "background": "white",
+            "textAlign": "left",
+            "color": "inherit",
+            "borderBottom": "1px solid rgba(240, 240, 240, 1)"
+        },
+        "oddRow": {
+            "background": "rgb(240,240,240)",
+            "textAlign": "left",
+            "color": "inherit",
+            "borderBottom": "1px solid rgba(240, 240, 240, 1)"
+        }
+
+    };
+
+    const clockConf = {
+        "shadows": false,
+        "dateFormat": "DD.Mon.YYYY"
+    };
+
+    const mapConf = {
+        "tour": {
+            "enabled": true,
+            "direction": "right",
+            "speed": 10,
+            "start": -30,
+            "shadowEffect": true
+        },
+        "circles": {
+            "color": null,
+            "radius": 5,
+            "opacity": 0.9,
+            "opacityHover": 0.65,
+            "shadows": false
+        },
+        "map": {
+            "stroke": null,
+            "strokeWidth": "0.5px",
+            "color": null,
+            "centerLongitude": 0,
+            "centerLatitude": 0,
+            "initialZoom": 1,
+            "shadows": false
+        }
+    };
+
+    const chartConf = {
+        "background": null,
+        "gauge": {
+            "min": 0,
+            "max": null,
+            "type": "single",
+            "width": null,
+            "arcMinWidth": null,
+            "fullCircle": true,
+            "title": null,
+            "axisLabels": false
+        },
+        "grid": {
+            "x": true,
+            "y": true
+        },
+        "legend": {
+            "position": "bottom",
+            "show": true
+        },
+        // no padding here — every side falls back to the chart element's default
+        // (null) and is computed from the tick label metrics (see js/items/chart.js)
+        // autoPaddingMargin = the standard margin added to the computed auto
+        // left/right (element default in js/items/chart.js; per-item itemConfig
+        // can override it)
+        "autoPaddingMargin": 10,
+        "rotateAxis": false,
+        "showDataPoints": true,
+        "threshold": 0.05,
+        "tooltip": {
+            "grouped": true,
+            "show": true
+        },
+        "transitionDuration": 100,
+        "x": {
+            "label": "x Axis",
+            "timeFormat": "%y-%m-%d %H:%M:%S",
+            "type": "category"
+        },
+        "y": {
+            "label": "y Axis 1",
+            "max": null,
+            "min": null
+        },
+        "y2": {
+            "label": "y Axis 2",
+            "max": null,
+            "min": null
+        },
+        "zoom": {
+            "enabled": true,
+            "type": "subchart",
+            "rescale": false
+        }
+    };
+
+    function init() {
+        // init the dashboard
+        window.apex = bridge; // demo host alias — the util members moved to js/base.js reference the global apex, exactly like inside APEX
+        apexBIDashBoard(bridge, $, DOMPurify).initialize(
+            'plugin',
+            'plugin',
+            "ajaxIDKey0815",
+            'No data found',
+            'Error occurred',
+            mainConf,
+            'A',
+            chartConf,
+            null,
+            null,
+            false,
+            sanitizerConf,
+            "https://oracleapex.com/ords/r/ronnyweiss_outlook_com/55310/files/plugin/182828915272653741463/v5237/map/",
+            mapConf,
+            tableConf,
+            clockConf,
+            null,
+            'note:sanitizer'
+        );
+    }
+
+    // ---------------------------------------------------------------------------
+    // demo refresh tooling (harness-only):
+    // - refreshDashboard() triggers the REAL region refresh path — the region
+    //   API refresh (apex.region("plugin").refresh(), the registered region
+    //   implementation), the same call an APEX 21.2+ dynamic action makes; the
+    //   engine reconciles the grid (col divs + web components
+    //   persist, items update in place)
+    // - the per-item refresh control IS the engine's options-link chrome: the
+    //   async chart item carries an optionsLink in data/data.js whose href calls
+    //   the region API (apex.region("plugin").refreshItem("area-chart1")), the
+    //   same call an APEX 21.2+ dynamic action makes — no engine or harness code
+    //   needed, the fixture drives it
+    // - toggleItemChrome() flips the demo chrome toggle (data/data.js) — subtext
+    //   1+2 and options link 1+2 show/hide on all non-async items — then triggers
+    //   the region refresh; the engine re-derives the chrome from the payload, so
+    //   the toggle exercises its reconciliation (stale nodes removed, links recreated)
+    // - simulateDemoItemStates(mode) flips the demo error/no-data simulation
+    //   (data/data.js) for ALL items — then triggers the region refresh; error
+    //   mode makes every itemType unknown (engine default branch → error
+    //   message), no-data mode removes itemData (items needing data show the
+    //   no-data message; clock/calendar/note keep their valid empty states)
+    // - toggleChartMatrixDashboard() swaps the dashboard payload between the
+    //   normal demo dashboard and the chart matrix (data/data.js) — ONE item
+    //   per billboard chart type — then triggers the region refresh; the engine
+    //   re-derives the grid from the swapped payload (col divs reused by index,
+    //   surplus removed)
+    // - the per-refresh data jitter helpers (jitterChartRows, jitterCalendarEvents,
+    //   jitterTablePayload, jitterKpiValue, jitterHeatmapEntries) live in
+    //   data/data.js — the ajaxCall "items" case runs them on every refresh:
+    //   chart values, calendar event days (±1), table revenue, KPI card/badge
+    //   values and heatmap colors all visibly change
+    // ---------------------------------------------------------------------------
+    function refreshDashboard() {
+        // apex.region("plugin") = the region implementation the engine registers
+        // under pRegionIDRefresh (2nd initialize argument) — its refresh() IS the
+        // engine's getData path, the same call an APEX 21.2+ dynamic action makes
+        apex.region("plugin").refresh();
+    }
+
+    function toggleItemChrome() {
+        // flip the fixture-level chrome toggle (data/data.js) and re-derive the grid
+        toggleDemoItemChrome();
+        apex.region("plugin").refresh();
+    }
+
+    function simulateDemoItemStates(pMode) {
+        // flip the fixture-level error/no-data simulation (data/data.js) and
+        // re-derive the grid — the engine's clear-then-show paths render the
+        // message as the item's only content
+        toggleDemoItemState(pMode);
+        apex.region("plugin").refresh();
+    }
+
+    function toggleChartMatrixDashboard() {
+        // swap the fixture payload between the normal demo dashboard and the
+        // chart matrix — one item per billboard chart type (data/data.js) — and
+        // re-derive the grid from the swapped payload
+        toggleDemoChartMatrix();
+        apex.region("plugin").refresh();
+    }
+
+    function ajaxCall(ajaxID, pItems, pOptions) {
+        switch (pItems.x01) {
+            // wait to simulate ajax request
+            case "items":
+                setTimeout(function () {
+                    // demo: item data changes on every refresh so the update paths
+                    // are visible (jitter helpers live in data/data.js)
+                    if (data && Array.isArray(data.items)) {
+                        data.items.forEach(function (item) {
+                            if (!item) {
+                                return;
+                            }
+                            switch (item.itemType) {
+                                case "chart":
+                                    item.itemData = jitterChartRows(item.itemData);
+                                    break;
+                                case "calendar":
+                                    item.itemData = jitterCalendarEvents(item.itemData);
+                                    break;
+                                case "table":
+                                    item.itemData = jitterTablePayload(item.itemData);
+                                    jitterTableItemChrome(item);
+                                    break;
+                                case "card":
+                                case "badge":
+                                    item.itemData = jitterKpiValue(item.itemData);
+                                    break;
+                                case "calendarheatmap":
+                                    item.itemData = jitterHeatmapEntries(item.itemData);
+                                    break;
+                                case "map":
+                                    item.itemData = jitterMapPoints(item.itemData);
+                                    break;
+                                case "html":
+                                    item.itemData = jitterHtmlSlides(item.itemData);
+                                    break;
+                                case "note":
+                                    item.itemData = jitterNoteItemData(item.itemData);
+                                    break;
+                            }
+                        });
+                    }
+                    pOptions.success(data);
+                    // used when error
+                    //pOptions.error(data);
+                }, 0);
+                break;
+            case "itemData":
+                console.log("Try to load async data from item - " + pItems.x02);
+                // wait to simulate ajax request
+                setTimeout(function () {
+                    // demo: async chart data changes on every refresh
+                    asyncData.itemData = jitterChartRows(asyncData.itemData);
+                    pOptions.success(asyncData, null, {
+                        getResponseHeader: function () {
+                            return pItems.x04;
+                        }
+                    });
+                    // used when error
+                    //pOptions.error(data);
+                }, 0);
+                break;
+            case "noteUpload":
+                // wait to simulate ajax request
+                console.log("Text successfully send from item - " + pItems.x02 + ": " + pItems.f01.join());
+                setTimeout(function () {
+                    pOptions.success();
+                    // used when error
+                    //pOptions.error();
+                }, 0);
+                break;
+            case "imageDownload":
+                // used when image download from pluginURL is done by same ajax call
+                // then the other calls — this feature is used only when use unleash
+                // rte plug-in and images should be load by this build feature in other
+                // frameworks then APEX this make IMHO no sense so this will never be called
+                console.log("Try to download image");
+                break;
+            default:
+                pOptions.error();
+                bridge.debug.warn("No function set for this AJAX Call!");
+        }
+    }
+
+</script>
+
+<body onload="init()" style="box-sizing: border-box">
+    <header>
+        <nav class="navbar navbar-expand-md navbar-dark fixed-top bg-dark">
+            <a class="navbar-brand" href="https://linktr.ee/ronny.weiss" target="_blank">Material BI Dashboard</a>
+            <button type="button" class="btn btn-sm btn-outline-light ml-auto" onclick="refreshDashboard()" title="Trigger the region refresh (apex.region refresh) — the same refresh path an APEX dynamic action uses">
+                <i class="fa fa-refresh" aria-hidden="true"></i> Refresh dashboard
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-light ml-2" onclick="toggleItemChrome()" title="Show/hide subtext 1+2 and options link 1+2 on all non-async items — the async chart keeps its refresh options link">
+                <i class="fa fa-eye" aria-hidden="true"></i> Toggle item chrome
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-light ml-2" onclick="simulateDemoItemStates('error')" title="Toggle the error state on ALL items — every item shows the engine error message via the clear-then-show path; click again to restore">
+                <i class="fa fa-bug" aria-hidden="true"></i> Simulate error
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-light ml-2" onclick="simulateDemoItemStates('nodata')" title="Toggle the no-data state on ALL items — items needing data show the no-data message; clock/calendar/note render valid empty states by design; click again to restore">
+                <i class="fa fa-search" aria-hidden="true"></i> Simulate no data
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-light ml-2" onclick="toggleChartMatrixDashboard()" title="Switch the dashboard between the normal demo and the chart matrix — one item per billboard chart type (line, spline, step, area, area-spline, area-step, bar, 3× area-range, scatter, bubble, candlestick, pie, donut, gauge, polar, radar, funnel, treemap, boxplot, bullet, heatmap, sankey); click again to switch back">
+                <i class="fa fa-th" aria-hidden="true"></i> Chart matrix
+            </button>
+        </nav>
+    </header>
+    <div class="container-fluid" style="margin-top:60px">
+        <div class="row">
+            <div class="col-12">
+                <div id="plugin" class="bida-container" style="width:100%">
+                </div>
+            </div>
+        </div>
+    </div>
+
+</body>
+
+</html>

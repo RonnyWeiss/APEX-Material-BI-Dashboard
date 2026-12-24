@@ -1,0 +1,32 @@
+.bida-calendar-toolbar {
+    padding-right: 0.3rem;
+    padding-top: 0.1rem;
+    padding-left: 0.3rem;
+    height: var(--a-button-line-height, 1rem);
+}
+
+.bida-calendar {
+    overflow: hidden;
+    position: relative;
+    border-radius: 0 0 var(--bida-region-border-radius) var(--bida-region-border-radius);
+    --fc-classic-background: var(--ut-component-background-color);
+    --fc-classic-foreground: var(--ut-component-text-default-color);
+}
+
+:root {
+    --fc-classic-button-strong: var(--a-button-hover-background-color, transparent);
+    --fc-classic-button-radius: var(--a-button-border-radius);
+    --fc-classic-day-header-font-size: var(--ut-text-body-xs-font-size);
+    --fc-classic-day-number-font-size: var(--ut-text-body-xs-font-size);
+    --fc-classic-event-font-size: var(--ut-text-body-xs-font-size);
+}
+
+.bida-calendar-event {
+    margin-left: 2px;
+    margin-right: 2px;
+}
+
+.bida-calendar-event-tt-icon {
+    font-size: var(--ut-text-body-xs-font-size);
+    line-height: var(--ut-text-body-xs-line-height);
+}

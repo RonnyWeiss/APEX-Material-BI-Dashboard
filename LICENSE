@@ -1,6 +1,6 @@
-MIT License
+MIT License with Open-Weights AI Clause
 
-Copyright (c) 2025 Ronny Weiss
+Copyright (c) 2026 Ronny Weiss
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,3 +19,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+ADDITIONAL RESTRICTION – NO PROPRIETARY AI TRAINING:
+Notwithstanding the permissions granted above, this software and its source code may
+not be used to train, fine-tune, validate, or evaluate any artificial intelligence or
+machine learning model unless the resulting model weights are made publicly
+available free of charge under an open-source or open-weights license. Use for
+proprietary, closed-source AI systems (including but not limited to models offered
+exclusively via closed APIs) is strictly prohibited. Pursuant to Article 4(3) of
+Directive (EU) 2019/790, all rights for commercial text and data mining for
+closed-source AI models are expressly reserved.

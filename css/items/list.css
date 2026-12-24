@@ -1,0 +1,104 @@
+.bida-item-list {
+    overflow: auto;
+}
+
+.bida-item-list,
+.bida-item-list-grouped {
+    display: block;
+    width: 100%;
+    position: relative;
+    list-style-type: none;
+    margin: 0px;
+    padding: 0px;
+}
+
+.bida-item-list-grouped {
+    padding-left: 0px;
+}
+
+.bida-item-list .list-item-title {
+    font-size: var(--ut-text-body-sm-font-size);
+    line-height: var(--ut-text-body-sm-line-height);
+    width: 100%;
+    display: inline-block;
+    font-weight: 500;
+}
+
+.list-item-content-text {
+    width: 100%;
+    display: block;
+}
+
+.list-item-text {
+    word-break: break-word;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
+    -ms-hyphens: auto;
+    -moz-hyphens: auto;
+    -webkit-hyphens: auto;
+    hyphens: auto;
+    width: 100%;
+    display: block;
+    font-size: var(--ut-text-body-xs-font-size);
+    line-height: var(--ut-text-body-xs-line-height);
+}
+
+.bida-item-list .list-item-content {
+    display: flex;
+    padding: 4px;
+    width: 100%;
+    transition: filter 0.1s ease;
+}
+
+.bida-item-list .bida-item-list-item {
+    border-left: 3px solid transparent;
+}
+
+.bida-item-list-grouped .bida-item-list-item {
+    border-left: 0px;
+}
+
+.bida-item-list-item-group .list-group-content-title {
+    line-height: 30px;
+    font-size: 15px;
+    width: 100%;
+    display: inline-block;
+    font-weight: 500;
+    padding-left: 8px;
+    word-break: break-all;
+    padding-right: 8px;
+}
+
+.bida-item-list-item-group .list-group-content {
+    margin-bottom: 10px;
+    margin-top: 5px;
+}
+
+.bida-item-list .list-item-content-icon-div {
+    display: block;
+}
+
+.bida-item-list .list-item-content-icon {
+    height: 40px;
+    width: 40px;
+    border-radius: 50%;
+    line-height: 40px;
+    text-align: center;
+    font-size: 23px;
+    background: var(--bida-item-background-color);
+    display: block;
+    margin-right: 10px;
+    background-repeat: no-repeat;
+    background-size: cover;
+    background-position: center;
+}
+
+.bida-item-list .list-item-content-icon-text {
+    font-size: 17px;
+    display: block;
+}
+
+.bida-item-list-item-group {
+    margin-left: 3px;
+    margin-right: 3px;
+}

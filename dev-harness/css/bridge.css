@@ -1,0 +1,118 @@
+/* BIDA Bridge CSS for Universal Theme Variables */
+/* This file defines CSS variables that BIDA items will use to inherit APEX theme colors */
+:root {
+  --ut-body-nav-background-color: #302d2a;
+  --ut-body-nav-text-color: #fff;
+    /* Region level variables (default to component values) */
+  --ut-component-text-default-color: #161513;
+  --ut-component-background-color: #fff;
+  --ut-component-border-color: rgba(0, 0, 0, .075);
+  --ut-component-border-radius: 12px;
+  --ut-component-border-width: 0px;
+  --ut-status-warning: #d59e00;
+  --ut-status-danger: #b71c1c;
+  --ut-status-info: #4ea5d9;
+  --ut-status-success: #248347;
+  --ut-component-box-shadow: 0 1.5rem 3rem -1.5rem rgba(0, 0, 0, 0.3);
+  --ut-text-body-xs-font-size: .75rem;
+  --ut-text-body-xs-line-height: 1rem;
+  --ut-text-body-sm-font-size: .875rem;
+  --ut-text-body-sm-line-height: 1rem;
+  --ut-base-font-size: 1rem;
+  --ut-base-line-height: 1.25rem;
+  --ut-text-body-lg-font-size: 1.125rem;
+  --ut-text-body-lg-line-height: 1.5rem;
+  --a-button-border-radius: var(--ut-component-border-radius);
+  --a-base-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
+
+  /* text size */
+  --ut-text-subheading-xs-font-size: 1rem;
+  --ut-text-subheading-xs-font-weight: 700;
+  --ut-text-subheading-xs-line-height: 1.25rem;
+  /* button */
+  --a-button-hover-background-color: #eee;
+
+  /* Iris chart palette (APEX 26.2, from the official Iris theme css) —
+     --u-color-N are the primary multi-series chart colors, adjustable
+     via Theme Roller in APEX. When running outside APEX these serve
+     as the defaults. */
+  --u-color-1: #245d63;
+  --u-color-1-contrast: #fff;
+  --u-color-2: #de7f11;
+  --u-color-2-contrast: #fff;
+  --u-color-3: #5fb9b5;
+  --u-color-3-contrast: #000;
+  --u-color-4: #4e4137;
+  --u-color-4-contrast: #fff;
+  --u-color-5: #a0c98c;
+  --u-color-5-contrast: #000;
+  --u-color-6: #b47282;
+  --u-color-6-contrast: #fff;
+  --u-color-7: #83401e;
+  --u-color-7-contrast: #fff;
+  --u-color-8: #9e7fcc;
+  --u-color-8-contrast: #fff;
+  --u-color-9: #fbc26a;
+  --u-color-9-contrast: #000;
+  --u-color-10: #58316e;
+  --u-color-10-contrast: #fff;
+
+  --ut-palette-primary: #00688c;
+
+  /* Utility text colors */
+  --ut-body-text-color: #212121;
+  --a-button-background-color: rgba(22,21,19,.08);
+  --a-button-text-color: #161513;
+  --a-button-border-color: rgba(0,0,0,.075);
+
+}
+
+.u-text-subheading-xs {
+  font-size: var(--ut-text-subheading-xs-font-size);
+  font-weight: var(--ut-text-subheading-xs-font-weight);
+  line-height: var(--ut-text-subheading-xs-line-height);
+}
+
+.t-Button--small {
+  --a-button-font-size: var(--u-font-size-xs, .75rem);
+  --a-button-line-height: var(--u-line-height-xs, 1rem);
+  --a-button-padding-y: var(--u-space-1, .25rem);
+  --a-button-padding-x: var(--u-space-2, .5rem);
+  --a-button-icon-size: var(--u-size-12, .75rem);
+  min-inline-size: 0;
+}
+
+.t-Button+.t-Button {
+  margin-inline-start: var(--a-button-gap-x, var(--u-space-2, 0.5rem));
+}
+
+.t-Button {
+  display: inline-block;
+  align-items: center;
+  -webkit-appearance: none;
+  appearance: none;
+  font-family: inherit;
+  margin: 0;
+  position: relative;
+  text-align: center;
+  justify-content: center;
+  white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+  padding-block: calc(var(--a-button-padding-y, var(--u-space-2, 0.5rem)) - var(--a-button-border-width, 1px));
+  padding-inline: calc(var(--a-button-padding-x, var(--u-space-3, 0.75rem)) - var(--a-button-border-width, 1px));
+  border-width: var(--a-button-border-width, 1px);
+  border-style: solid;
+  border-radius: var(--a-button-border-radius, var(--u-radius-xs, 0.125rem));
+  cursor: var(--a-button-cursor, pointer);
+  font-size: var(--a-button-font-size, var(--u-font-size-xs, 0.75rem));
+  line-height: var(--a-button-line-height, var(--u-line-height-xs, 1rem));
+  font-weight: var(--a-button-font-weight, var(--u-font-weight-normal, 400));
+  text-shadow: var(--a-button-text-shadow, none);
+  z-index: var(--a-button-zindex);
+  will-change: background-color, border-color, box-shadow, color, padding, font-size;
+  background-color: var(--a-button-state-background-color, var(--a-button-type-background-color, var(--a-button-background-color, transparent)));
+  color: var(--a-button-state-text-color, var(--a-button-type-text-color, var(--a-button-text-color, inherit)));
+  border-color: var(--a-button-state-border-color, var(--a-button-type-border-color, var(--a-button-border-color)));
+  box-shadow: var(--a-button-state-shadow, var(--a-button-type-shadow, var(--a-button-shadow, none)));
+}

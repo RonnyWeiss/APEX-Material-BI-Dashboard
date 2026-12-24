@@ -1,0 +1,155 @@
+.bb svg {
+  font-family: var(--a-base-font-family);
+  font-size: var(--ut-text-body-xs-font-size);
+  line-height: var(--ut-text-body-xs-line-height);
+}
+
+.bb text,
+.bb .bb-button {
+  font-size: var(--a-button-font-size);
+}
+
+.bb-button .bb-zoom-reset {
+    border: 1px solid var(--a-button-border-color);
+    background-color: var(--a-button-background-color);
+    color: var(--a-button-text-color);
+    opacity: 0.9;
+    padding: calc(var(--a-button-padding-y, var(--u-space-2, 0.5rem)) - var(--a-button-border-width, 1px));
+    border-radius: var(--a-button-border-radius, var(--u-radius-xs, 0.125rem));
+    cursor: pointer;
+}
+
+.bb-button .bb-zoom-reset:hover {
+  background-color: var(--a-button-hover-background-color);
+}
+
+.bb-tooltip-container {
+  font-family: var(--a-base-font-family);
+}
+
+.bb-tooltip th {
+  background-color: var(--ut-body-nav-background-color);
+  color: var(--ut-body-nav-text-color);
+  border-bottom: solid 1px var(--ut-component-border-color);
+}
+
+.bb-tooltip {
+  box-shadow: var(--ut-component-box-shadow);
+  border-radius: var(--ut-component-border-radius);
+  font-size: var(--ut-text-body-xs-font-size);
+  line-height: var(--ut-text-body-xs-line-height);
+  font-family: var(--a-base-font-family);
+  background-color: var(--ut-body-nav-background-color);
+  color: var(--ut-body-nav-text-color);
+  padding: 4px;
+  border: none;
+}
+
+.bb-line {
+  stroke-width: 1.7px;
+}
+
+.bb-chart-radars .bb-axis text,
+.bb-chart-arc text {
+  font-weight: normal;
+}
+
+.bb-chart-arc .bb-gauge-value,
+.bb-chart-arcs .bb-chart-arcs-title {
+  font-style: normal;
+}
+
+.bb-gauge-value,
+.bb-chart-radars .bb-axis text,
+.bb-chart-arc text,
+.bb-texts text,
+.bb-texts {
+  paint-order: stroke;
+  stroke: var(--ut-component-background-color);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  fill: var(--ut-component-text-default-color) !important;
+  font-weight: 500;
+}
+
+.bb-axis-x-label,
+.bb-axis-y-label,
+.bb-axis-y2-label {
+  paint-order: stroke;
+  stroke: var(--ut-component-background-color);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  fill: var(--ut-component-text-default-color) !important;
+}
+
+/* active/hover tick label color in palette color — overrides the vendored
+   modern.css green (#00c83c) rule (same selector + !important, later in the
+   cascade → wins); the canvas theme probes read these computed fills, so SVG
+   and canvas stay consistent */
+.tick._active_ text {
+  fill: var(--ut-palette-primary, #00c83c) !important;
+}
+
+.bb-legend-item-title {
+  color: var(--ut-component-text-default-color);
+}
+
+.bb-grid line {
+  stroke: #e1e1e1;
+}
+
+.bb-xgrid-focus line {
+  stroke: #888;
+  stroke-width: 1.5px;
+}
+
+/* billboard truncates rotated x tick text in SVG render mode: it clips every
+   tick text with a rect sized (axisBandHeight - 20) / sin(rotation), but the
+   band height is computed from the UNrotated tick metrics — on narrow charts
+   with rotated ticks (x tick rotation default 60) the clip collapses to a few
+   px and every label renders as a slash sliver (canvas mode has no such clip).
+   The clip is a presentation attribute, so CSS overrides it: disable it here and
+   the rotated labels paint in full, overflowing into the x band the engine's
+   auto padding reserves for exactly that extent (same picture as canvas). */
+.bb-axis-x .tick text {
+  clip-path: none;
+}
+
+.bb-chart-radars .bb-shapes polygon,
+.bb-area {
+  opacity: 0.3;
+}
+
+.bb text,
+.bb .bb-button,
+.bb-chart-arcs .bb-chart-arcs-gauge-min,
+.bb-chart-arcs .bb-chart-arcs-gauge-max {
+  fill: var(--ut-body-text-color, #303030);
+}
+
+.bb path {
+  stroke: var(--ut-component-border-color);
+}
+/* chart region bands — billboard RegionOptions ({axis, start, end, class,
+   opacity, label}) has NO color option: per-region color can only arrive as a
+   CSS class on the region node, and canvas mode paints one theme fill and
+   ignores classes entirely — so the element forces svg mode whenever a region
+   list is configured (js/items/chart.js: _normalizeRegions + forceSvgMode).
+   The status keyword (warning/danger/info/success) maps to these classes; the
+   colors are the UT status tokens (:where(:root) fallbacks in css/style.css,
+   bridge.css mirror for the harness). A raw region.class passes through too. */
+.bida-chart-region--warning {
+  fill: var(--ut-status-warning);
+}
+
+.bida-chart-region--danger {
+  fill: var(--ut-status-danger);
+}
+
+.bida-chart-region--info {
+  fill: var(--ut-status-info);
+}
+
+.bida-chart-region--success {
+  fill: var(--ut-status-success);
+}

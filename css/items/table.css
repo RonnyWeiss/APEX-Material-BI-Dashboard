@@ -1,0 +1,28 @@
+.bida-item-table {
+    border-spacing: 0px;
+    border-collapse: collapse;
+    width: 100%;
+    max-width: 100%;
+    text-align: left;
+    overflow: auto;
+    position: relative;
+}
+
+.bida-item-table-header,
+.bida-item-table-cell {
+    padding: 8px;
+    word-break: break-word;
+    overflow-wrap: break-word;
+    word-wrap: break-word;
+    -ms-hyphens: auto;
+    -moz-hyphens: auto;
+    -webkit-hyphens: auto;
+    hyphens: auto;
+    height: calc(var(--ut-text-body-sm-line-height) + 0.5rem);
+    font-size: var(--ut-text-body-sm-font-size);
+    line-height: var(--ut-text-body-sm-line-height);
+}
+
+.bida-item-table-header {
+    font-weight: bold;
+}
